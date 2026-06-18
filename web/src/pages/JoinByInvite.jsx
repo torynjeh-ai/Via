@@ -20,13 +20,15 @@ export default function JoinByInvite() {
   useEffect(() => {
     getInviteGroupInfo(token)
       .then(r => setGroupInfo(r.data))
-      .catch(() => setMsg('Invalid or expired invite link.'))
+      .catch(err => setMsg(err.message || 'Invalid or expired invite link.'))
       .finally(() => setInfoLoading(false));
   }, [token]);
 
   useEffect(() => {
     if (!user) { navigate(`/login?redirect=/join/${token}`); }
-    else if (!user.profile_complete) { navigate('/setup-profile'); }
+    // If logged in but profile not complete, redirect to setup
+    else if (user && !user.profile_complete) { navigate('/setup-profile'); }
+    // If logged in and profile complete, stay on page — show group info
   }, [user]);
 
   const doJoin = async () => {
@@ -57,6 +59,12 @@ export default function JoinByInvite() {
           <div className={styles.icon}>❌</div>
           <h1>Invalid Link</h1>
           <p>{msg || 'This invite link is invalid or has expired.'}</p>
+          <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: -16 }}>
+            If you were recently sent this link, try refreshing the page.
+          </p>
+          <button className={styles.btn} onClick={() => window.location.reload()} style={{ marginBottom: 8 }}>
+            Retry
+          </button>
           <button className={styles.btnOutline} onClick={() => navigate('/')}>Go to Dashboard</button>
         </div>
       </div>
