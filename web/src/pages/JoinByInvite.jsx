@@ -7,7 +7,7 @@ import styles from './JoinByInvite.module.css';
 
 export default function JoinByInvite() {
   const { token }   = useParams();
-  const { user }    = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const navigate    = useNavigate();
 
   const [groupInfo, setGroupInfo]   = useState(null);
@@ -25,11 +25,10 @@ export default function JoinByInvite() {
   }, [token]);
 
   useEffect(() => {
+    if (authLoading) return; // wait for auth to finish before deciding
     if (!user) { navigate(`/login?redirect=/join/${token}`); }
-    // If logged in but profile not complete, redirect to setup
     else if (user && !user.profile_complete) { navigate('/setup-profile'); }
-    // If logged in and profile complete, stay on page — show group info
-  }, [user]);
+  }, [user, authLoading]);
 
   const doJoin = async () => {
     setStatus('loading');
@@ -42,11 +41,11 @@ export default function JoinByInvite() {
     }
   };
 
-  if (infoLoading) {
+  if (authLoading || infoLoading) {
     return (
       <div className={styles.page}>
         <div className={styles.card}>
-          <p style={{ color: 'var(--text-sub)', textAlign: 'center' }}>Loading group info…</p>
+          <p style={{ color: 'var(--text-sub)', textAlign: 'center' }}>Loading…</p>
         </div>
       </div>
     );
