@@ -31,7 +31,7 @@ export default function TCBalance({ tcBalance = 0, rates = {}, preferredCurrency
 
   return (
     <div className={styles.container}>
-      {rates.stale && (
+      {rates.stale && currentCurrency !== 'XAF' && (
         <div className={styles.staleWarning}>⚠️ Rates may be outdated</div>
       )}
 
