@@ -13,11 +13,10 @@ const {
 
 const router = Router();
 
-router.use(authenticate);
+// Public routes — no authentication required
+router.get('/invite-info/:token', getGroupByInviteToken);
 
-// Read-only routes — no profile required
-router.get('/', getGroups);
-router.get('/:id', getGroup);
+router.use(authenticate);
 router.get('/:id/payouts', getPayouts);
 router.get('/:id/contributions', getContributions);
 router.get('/:id/contribution-info', getContributionInfo);
@@ -25,11 +24,12 @@ router.get('/:id/pool', getGroupPool);
 router.get('/:id/circle-summary', getCircleSummary);
 router.get('/:id/invite', getInviteLink);
 
-// Public: preview group info before joining via invite link (no auth needed)
-router.get('/invite-info/:token', getGroupByInviteToken);
-
 // Join via invite link
 router.post('/join-by-invite/:token', requireProfileComplete, joinByInvite);
+
+// Read-only routes — no profile required
+router.get('/', getGroups);
+router.get('/:id', getGroup);
 
 // Write routes — profile must be complete
 router.post('/', requireProfileComplete, createGroup);

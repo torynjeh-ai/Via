@@ -36,3 +36,30 @@ const sendBulkNotifications = async (notifications) => {
 };
 
 module.exports = { sendPushNotification, sendNotificationToUser, sendBulkNotifications };
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
