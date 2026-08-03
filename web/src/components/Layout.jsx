@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { useLanguage } from '../context/LanguageContext';
 import { useLocation } from '../hooks/useLocation';
+import { usePushNotifications } from '../hooks/usePushNotifications';
 import { getNotifications } from '../api/users';
 import ViaLogo from './ViaLogo';
 import GlobalSearch from './GlobalSearch';
@@ -19,6 +20,7 @@ export default function Layout({ children }) {
   const [unreadCount, setUnreadCount] = useState(0);
 
   const locationStatus = useLocation(user);
+  usePushNotifications(user);
 
   useEffect(() => {
     if (!user) return;
