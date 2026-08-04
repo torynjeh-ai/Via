@@ -1,0 +1,86 @@
+.page {
+  max-width: 780px;
+  padding: 0 4px;
+}
+
+.header {
+  margin-bottom: 32px;
+  padding-bottom: 20px;
+  border-bottom: 2px solid var(--border);
+}
+
+.back {
+  display: inline-block;
+  font-size: 13px;
+  color: var(--primary);
+  font-weight: 600;
+  text-decoration: none;
+  margin-bottom: 16px;
+}
+
+.back:hover { text-decoration: underline; }
+
+.header h1 {
+  font-size: 28px;
+  font-weight: 800;
+  color: var(--text);
+  margin-bottom: 6px;
+}
+
+.header p {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.section {
+  margin-bottom: 32px;
+}
+
+.section h2 {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--text);
+  margin-bottom: 12px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+}
+
+.section h3 {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text);
+  margin: 14px 0 8px;
+}
+
+.section p {
+  font-size: 14px;
+  color: var(--text-sub);
+  line-height: 1.7;
+  margin-bottom: 10px;
+}
+
+.section ul {
+  padding-left: 20px;
+  margin-bottom: 10px;
+}
+
+.section li {
+  font-size: 14px;
+  color: var(--text-sub);
+  line-height: 1.7;
+  margin-bottom: 4px;
+}
+
+.section a {
+  color: var(--primary);
+  text-decoration: none;
+  font-weight: 500;
+}
+
+.section a:hover { text-decoration: underline; }
+
+@media (max-width: 640px) {
+  .header h1 { font-size: 22px; }
+  .section h2 { font-size: 16px; }
+  .section p, .section li { font-size: 13px; }
+}

@@ -164,6 +164,8 @@ export default function Landing() {
           <div className={styles.footerLinks}>
             <Link to="/about">About</Link>
             <Link to="/help">Help Center</Link>
+            <Link to="/privacy">Privacy Policy</Link>
+            <Link to="/terms">Terms of Service</Link>
             <Link to="/register">Sign Up</Link>
             <Link to="/login">Sign In</Link>
           </div>

@@ -26,11 +26,13 @@ import TransactionHistory from './pages/TransactionHistory';
 import Landing from './pages/Landing';
 import HelpCenter from './pages/HelpCenter';
 import About from './pages/About';
+import PrivacyPolicy from './pages/PrivacyPolicy';
+import Terms from './pages/Terms';
 import Admin from './pages/Admin';
 import Savings from './pages/Savings';
 import CreateSavingsGoal from './pages/CreateSavingsGoal';
-import CreateFlexibleGroup from './pages/CreateFlexibleGroup';
 import FlexibleGroupDetail from './pages/FlexibleGroupDetail';
+import CreateFlexibleGroup from './pages/CreateFlexibleGroup';
 
 function RootRoute() {
   const { user, loading } = useAuth();
@@ -110,6 +112,8 @@ export default function App() {
           <Route path="/savings/new" element={<PrivateRoute><CreateSavingsGoal /></PrivateRoute>} />
           <Route path="/help" element={<PrivateRoute><HelpCenter /></PrivateRoute>} />
           <Route path="/about" element={<About />} />
+          <Route path="/privacy" element={<PrivacyPolicy />} />
+          <Route path="/terms" element={<Terms />} />
           <Route path="*" element={<Navigate to="/" />} />
         </Routes>
         </SocketProvider>

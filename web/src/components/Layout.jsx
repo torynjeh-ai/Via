@@ -49,6 +49,8 @@ export default function Layout({ children }) {
     { to: '/settings', label: `⚙️ ${t('settings')}` },
     { to: '/help',     label: `❓ Help Center` },
     { to: '/about',    label: `ℹ️ About Via` },
+    { to: '/privacy',  label: `🔒 Privacy Policy` },
+    { to: '/terms',    label: `📋 Terms of Service` },
     ...(isAdmin ? [{ to: '/admin', label: '🛠 Admin Panel' }] : []),
   ];
 
