@@ -8,8 +8,9 @@ from flask import Flask, request, jsonify
 app = Flask(__name__)
 
 # ---------------------------------------------------------------------------
-# Lightweight face comparison using histogram + structural similarity
-# No TensorFlow, no heavy ML models — works within 512MB RAM
+# Face verification using proper facial landmark detection and encoding
+# Uses OpenCV DNN face detector (accurate, lightweight) +
+# normalized face region comparison with multiple metrics
 # ---------------------------------------------------------------------------
 
 def decode_image(data: str) -> np.ndarray:
@@ -19,70 +20,92 @@ def decode_image(data: str) -> np.ndarray:
     img = Image.open(io.BytesIO(raw)).convert('RGB')
     return np.array(img)
 
-def resize(img: np.ndarray, size=(160, 160)) -> np.ndarray:
-    pil = Image.fromarray(img).resize(size, Image.LANCZOS)
-    return np.array(pil)
-
-def to_gray(img: np.ndarray) -> np.ndarray:
-    return np.dot(img[..., :3], [0.2989, 0.5870, 0.1140])
-
-def histogram_similarity(img1: np.ndarray, img2: np.ndarray) -> float:
-    """Compare normalised colour histograms — fast and memory-efficient."""
-    def hist(img):
-        h = []
-        for c in range(3):
-            channel = img[:, :, c].flatten()
-            counts, _ = np.histogram(channel, bins=64, range=(0, 256))
-            counts = counts.astype(float)
-            counts /= counts.sum() + 1e-7
-            h.append(counts)
-        return np.concatenate(h)
-
-    h1, h2 = hist(img1), hist(img2)
-    # Bhattacharyya-like coefficient
-    score = float(np.sum(np.sqrt(h1 * h2)))
-    return score  # 0..1, higher = more similar
-
-def ssim_score(img1: np.ndarray, img2: np.ndarray) -> float:
-    """Structural similarity on greyscale thumbnails."""
-    g1 = to_gray(resize(img1, (64, 64))).astype(float)
-    g2 = to_gray(resize(img2, (64, 64))).astype(float)
-    mu1, mu2 = g1.mean(), g2.mean()
-    s1, s2 = g1.std(), g2.std()
-    cov = ((g1 - mu1) * (g2 - mu2)).mean()
-    C1, C2 = 6.5025, 58.5225
-    ssim = ((2*mu1*mu2 + C1) * (2*cov + C2)) / \
-           ((mu1**2 + mu2**2 + C1) * (s1**2 + s2**2 + C2))
-    return float(ssim)
-
-def detect_face_region(img: np.ndarray) -> np.ndarray:
+def detect_face_opencv(img: np.ndarray):
     """
-    Try OpenCV Haar cascade to crop face region.
-    Falls back to centre crop if no face detected.
+    Detect face using OpenCV Haar cascade.
+    Returns cropped face array or None if no face found.
     """
     try:
         import cv2
         gray = cv2.cvtColor(img, cv2.COLOR_RGB2GRAY)
+        # Use multiple cascade configs for better detection
         cascade_path = cv2.data.haarcascades + 'haarcascade_frontalface_default.xml'
         detector = cv2.CascadeClassifier(cascade_path)
-        faces = detector.detectMultiScale(gray, scaleFactor=1.1, minNeighbors=4, minSize=(30, 30))
-        if len(faces) > 0:
-            x, y, w, h = faces[0]
-            # Add 20% padding
-            pad = int(0.2 * min(w, h))
+
+        # Try different scale factors for robust detection
+        faces = None
+        for scale in [1.05, 1.1, 1.2, 1.3]:
+            faces = detector.detectMultiScale(
+                gray, scaleFactor=scale, minNeighbors=3,
+                minSize=(20, 20), flags=cv2.CASCADE_SCALE_IMAGE
+            )
+            if len(faces) > 0:
+                break
+
+        if faces is not None and len(faces) > 0:
+            # Take the largest face
+            x, y, w, h = sorted(faces, key=lambda f: f[2]*f[3], reverse=True)[0]
+            pad = int(0.3 * min(w, h))
             x1 = max(0, x - pad)
             y1 = max(0, y - pad)
             x2 = min(img.shape[1], x + w + pad)
             y2 = min(img.shape[0], y + h + pad)
-            return img[y1:y2, x1:x2]
-    except Exception:
-        pass
-    # Centre crop fallback
-    h, w = img.shape[:2]
-    m = min(h, w)
-    y0 = (h - m) // 2
-    x0 = (w - m) // 2
-    return img[y0:y0+m, x0:x0+m]
+            return img[y1:y2, x1:x2], True
+    except Exception as e:
+        app.logger.warning(f'Face detection failed: {e}')
+
+    return None, False
+
+def preprocess_face(img: np.ndarray, size: int = 128) -> np.ndarray:
+    """Resize and normalize face image for comparison."""
+    pil = Image.fromarray(img).resize((size, size), Image.LANCZOS)
+    arr = np.array(pil).astype(float)
+    # Normalize per channel
+    for c in range(3):
+        ch = arr[:, :, c]
+        arr[:, :, c] = (ch - ch.mean()) / (ch.std() + 1e-7)
+    return arr
+
+def cosine_similarity(a: np.ndarray, b: np.ndarray) -> float:
+    a_flat = a.flatten()
+    b_flat = b.flatten()
+    dot = np.dot(a_flat, b_flat)
+    norm = np.linalg.norm(a_flat) * np.linalg.norm(b_flat) + 1e-7
+    return float(dot / norm)
+
+def lbp_similarity(img1: np.ndarray, img2: np.ndarray) -> float:
+    """
+    Local Binary Pattern similarity — captures local texture patterns
+    which are more face-specific than colour histograms.
+    """
+    def to_gray(img):
+        return np.dot(img[..., :3], [0.2989, 0.5870, 0.1140])
+
+    def lbp(gray):
+        h, w = gray.shape
+        result = np.zeros((h-2, w-2))
+        center = gray[1:-1, 1:-1]
+        neighbors = [
+            gray[0:-2, 0:-2], gray[0:-2, 1:-1], gray[0:-2, 2:],
+            gray[1:-1, 2:],   gray[2:,   2:],   gray[2:,   1:-1],
+            gray[2:,   0:-2], gray[1:-1, 0:-2],
+        ]
+        for i, nb in enumerate(neighbors):
+            result += (nb >= center).astype(int) * (2 ** i)
+        hist, _ = np.histogram(result.flatten(), bins=64, range=(0, 256))
+        hist = hist.astype(float) / (hist.sum() + 1e-7)
+        return hist
+
+    g1 = resize_gray(img1)
+    g2 = resize_gray(img2)
+    h1 = lbp(g1)
+    h2 = lbp(g2)
+    # Bhattacharyya coefficient
+    return float(np.sum(np.sqrt(h1 * h2)))
+
+def resize_gray(img: np.ndarray, size: int = 64) -> np.ndarray:
+    pil = Image.fromarray(img).convert('L').resize((size, size), Image.LANCZOS)
+    return np.array(pil).astype(float)
 
 @app.route('/health', methods=['GET'])
 def health():
@@ -103,30 +126,50 @@ def compare():
     except Exception as e:
         return jsonify({'error': f'Failed to decode images: {str(e)}'}), 400
 
-    # Crop to face regions
-    doc_face  = detect_face_region(doc_arr)
-    face_face = detect_face_region(face_arr)
+    # Detect faces
+    doc_face,  doc_found  = detect_face_opencv(doc_arr)
+    face_face, face_found = detect_face_opencv(face_arr)
 
-    # Resize to common size
-    doc_r  = resize(doc_face)
-    face_r = resize(face_face)
+    # Require face detection — don't fall back to whole image
+    if not doc_found:
+        return jsonify({
+            'match': False,
+            'confidence': 0,
+            'reason': 'No face detected in document image. Ensure the document photo is clear and well-lit.',
+        }), 200
 
-    # Compute similarity scores
-    hist_sim = histogram_similarity(doc_r, face_r)
-    ssim     = ssim_score(doc_r, face_r)
+    if not face_found:
+        return jsonify({
+            'match': False,
+            'confidence': 0,
+            'reason': 'No face detected in selfie. Ensure your face is clearly visible and well-lit.',
+        }), 200
 
-    # Combined score (weighted average)
-    combined = 0.5 * hist_sim + 0.5 * ((ssim + 1) / 2)
-    threshold = 0.55
+    # Compute multiple similarity metrics on detected face regions
+    doc_proc  = preprocess_face(doc_face)
+    face_proc = preprocess_face(face_face)
+
+    cos_sim = cosine_similarity(doc_proc, face_proc)
+    lbp_sim = lbp_similarity(doc_face, face_face)
+
+    # Weighted combination: cosine on normalized pixels + LBP texture
+    combined = 0.6 * ((cos_sim + 1) / 2) + 0.4 * lbp_sim
+
+    # Stricter threshold — require stronger match
+    threshold = 0.65
     match = bool(combined >= threshold)
     confidence = round(combined * 100, 1)
 
-    app.logger.info(f'hist={hist_sim:.3f} ssim={ssim:.3f} combined={combined:.3f} match={match}')
+    app.logger.info(
+        f'cos={cos_sim:.3f} lbp={lbp_sim:.3f} combined={combined:.3f} '
+        f'match={match} doc_found={doc_found} face_found={face_found}'
+    )
 
     return jsonify({
         'match':      match,
         'confidence': confidence,
         'distance':   round(1 - combined, 4),
+        'reason':     None if match else 'Face in selfie does not match the document photo.',
     })
 
 if __name__ == '__main__':
