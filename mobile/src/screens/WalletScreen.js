@@ -7,7 +7,7 @@ import { getWallet, getTransactions } from '../api/wallet';
 import { colors, spacing, fontSize } from '../theme';
 
 const TX_ICONS = { top_up: '⬆️', withdrawal: '⬇️', contribution: '💳', payout: '💰', transfer_in: '📥', transfer_out: '📤' };
-const TX_LABELS = { top_up: 'Top Up', withdrawal: 'Withdrawal', contribution: 'Contribution', payout: 'Payout', transfer_in: 'Transfer In', transfer_out: 'Transfer Out' };
+const TX_LABELS = { top_up: 'Deposit', withdrawal: 'Withdrawal', contribution: 'Contribution', payout: 'Payout', transfer_in: 'Transfer In', transfer_out: 'Transfer Out' };
 const CREDIT = new Set(['top_up', 'payout', 'transfer_in']);
 
 export default function WalletScreen() {
@@ -28,7 +28,7 @@ export default function WalletScreen() {
   const onRefresh = async () => { setRefreshing(true); await load(); setRefreshing(false); };
 
   const actions = [
-    { label: 'Top Up', icon: '⬆️', screen: 'TopUp' },
+    { label: 'Deposit', icon: '⬆️', screen: 'TopUp' },
     { label: 'Withdraw', icon: '⬇️', screen: 'Withdraw' },
     { label: 'Transfer', icon: '📤', screen: 'Transfer' },
     { label: 'History', icon: '📋', screen: 'TransactionHistory' },

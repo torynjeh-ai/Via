@@ -394,7 +394,7 @@ export default function GroupDetail() {
               {t('startGroup')} ({group.member_count}/{group.max_members})
             </button>
           )}
-          {isAdmin   && group.status === 'active' && Number(group.circle_number) > 1 && (
+          {isAdmin   && group.status === 'active' && (
             <button className={`${styles.btn} ${styles.danger}`} onClick={() => {
               if (window.confirm('End this circle and move the group to re-forming? All members will be asked to re-confirm.')) {
                 const keep = window.confirm('Keep existing rules for the next circle?\n\nOK = Keep rules\nCancel = Edit rules');

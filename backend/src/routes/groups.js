@@ -1,6 +1,6 @@
 const { Router } = require('express');
 const { authenticate, requireGroupAdmin, requireProfileComplete } = require('../middleware/auth');
-const { createGroup, getGroups, getGroup, joinGroup, leaveGroup, approveMember, rejectMember, startGroup, updateGroup, getPayouts, processPayout, getInviteLink, joinByInvite, getGroupByInviteToken, getCircleSummary, reconfirmMembership, forfeitMembership, startNextCircle } = require('../controllers/groupController');
+const { createGroup, getGroups, getGroup, joinGroup, leaveGroup, approveMember, rejectMember, startGroup, updateGroup, getPayouts, processPayout, getInviteLink, joinByInvite, getGroupByInviteToken, getCircleSummary, reconfirmMembership, forfeitMembership, startNextCircle, endCircle } = require('../controllers/groupController');
 const { contribute, getContributions, getContributionInfo, confirmContribution } = require('../controllers/contributionController');
 const { getGroupPool, payInstallment, requestEarlyPayout, toggleAutopay } = require('../controllers/installmentController');
 const { submitAdminRequest, voteOnAdminRequest, getAdminRequests, getMyAdminRequest } = require('../controllers/adminRequestController');
@@ -38,6 +38,7 @@ router.delete('/:id/leave', requireProfileComplete, leaveGroup);
 router.post('/:id/start', requireProfileComplete, requireGroupAdmin, startGroup);
 router.post('/:id/payouts/:payoutId/process', requireProfileComplete, requireGroupAdmin, processPayout);
 router.post('/:id/start-next-circle', requireProfileComplete, requireGroupAdmin, startNextCircle);
+router.post('/:id/end-circle', requireProfileComplete, requireGroupAdmin, endCircle);
 router.post('/:id/reconfirm', requireProfileComplete, reconfirmMembership);
 router.post('/:id/forfeit', requireProfileComplete, forfeitMembership);
 router.post('/:id/contribute', requireProfileComplete, contribute);

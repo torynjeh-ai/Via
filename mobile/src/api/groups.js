@@ -14,3 +14,5 @@ export const approveMember = (groupId, userId) => api.patch(`/groups/${groupId}/
 export const getPayouts = (id) => api.get(`/groups/${id}/payouts`);
 export const contribute = (id, data) => api.post(`/groups/${id}/contribute`, data);
 export const getContributions = (id) => api.get(`/groups/${id}/contributions`);
+export const getContributionInfo = (id) => api.get(`/groups/${id}/contribution-info`);
+export const confirmContribution = (id, data) => api.post(`/groups/${id}/contribute/confirm`, data);

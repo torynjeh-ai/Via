@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { getAdminStats, getAdminUsers, getAdminLocations, updateAdminUser, getAdminGroups, getAdminFinancials } from '../api/admin';
+import { getAdminStats, getAdminUsers, getAdminLocations, updateAdminUser, getAdminGroups, getAdminFinancials, processWithdrawal } from '../api/admin';
 import { useAuth } from '../context/AuthContext';
 import { formatDate, formatDateTime } from '../utils/dateFormat';
 import styles from './Admin.module.css';
@@ -73,6 +73,127 @@ function GroupAdminCard({ group: g }) {
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+function FinancialsTab({ financials, onMsg, onRefresh }) {
+  const [processing, setProcessing] = React.useState('');
+
+  const handleWithdrawal = async (id, status) => {
+    if (!window.confirm(`Mark this withdrawal as ${status}?`)) return;
+    setProcessing(id);
+    try {
+      await processWithdrawal(id, { status });
+      onMsg(`Withdrawal marked as ${status}`);
+      onRefresh();
+    } catch (err) {
+      onMsg(err.message || 'Failed to update withdrawal');
+    } finally {
+      setProcessing('');
+      setTimeout(() => onMsg(''), 4000);
+    }
+  };
+
+  const summaryCards = [
+    { icon: '💰', label: 'Total TC in Wallets',    value: `${Number(financials.wallet?.total_tc || 0).toFixed(4)} TC`,          sub: `${financials.wallet?.users_with_balance || 0} users` },
+    { icon: '💸', label: 'Penalty Fees to Platform', value: `${Number(financials.penalties?.total_platform_fees || 0).toLocaleString()} XAF`, sub: `${financials.penalties?.distributions || 0} distributions` },
+    { icon: '⬇️', label: 'Pending Withdrawals',    value: `${Number(financials.pending_withdrawals?.pending_xaf || 0).toLocaleString()} XAF`, sub: `${financials.pending_withdrawals?.pending_count || 0} requests` },
+    { icon: '⬆️', label: 'Total Deposits',          value: `${Number(financials.top_ups?.total_topup_xaf || 0).toLocaleString()} XAF`,       sub: `${financials.top_ups?.total_topups || 0} transactions` },
+  ];
+
+  return (
+    <div>
+      <p style={{ fontSize: 14, color: 'var(--text-sub)', marginBottom: 20 }}>Platform financial overview — superadmin only</p>
+
+      {/* Summary cards */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 16, marginBottom: 32 }}>
+        {summaryCards.map(c => (
+          <div key={c.label} style={{ background: 'var(--bg-card)', borderRadius: 14, padding: 20, boxShadow: 'var(--shadow)' }}>
+            <div style={{ fontSize: 28, marginBottom: 8 }}>{c.icon}</div>
+            <div style={{ fontSize: 22, fontWeight: 700, color: 'var(--primary)', marginBottom: 4 }}>{c.value}</div>
+            <div style={{ fontSize: 13, color: 'var(--text-muted)', marginBottom: 4 }}>{c.label}</div>
+            <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{c.sub}</div>
+          </div>
+        ))}
+      </div>
+
+      {/* Pending withdrawal queue */}
+      <div style={{ background: 'var(--bg-card)', borderRadius: 14, padding: 20, boxShadow: 'var(--shadow)' }}>
+        <h3 style={{ fontSize: 16, fontWeight: 700, marginBottom: 4 }}>
+          ⏳ Pending Withdrawal Requests
+        </h3>
+        <p style={{ fontSize: 13, color: 'var(--text-sub)', marginBottom: 16 }}>
+          These users have requested a withdrawal. Process each one manually via their mobile money number, then mark as completed.
+          Marking as failed automatically refunds the TC to their wallet.
+        </p>
+
+        {!financials.pending_withdrawal_list?.length ? (
+          <div style={{ textAlign: 'center', padding: '24px 0', color: 'var(--text-muted)', fontSize: 14 }}>
+            ✅ No pending withdrawals
+          </div>
+        ) : (
+          <div style={{ overflowX: 'auto' }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+              <thead>
+                <tr style={{ borderBottom: '2px solid var(--border)' }}>
+                  {['User', 'Phone', 'Amount (XAF)', 'TC Amount', 'Method', 'Requested', 'Action'].map(h => (
+                    <th key={h} style={{ textAlign: 'left', padding: '8px 12px', color: 'var(--text-sub)', fontWeight: 600 }}>{h}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {financials.pending_withdrawal_list.map(w => (
+                  <tr key={w.id} style={{ borderBottom: '1px solid var(--border)' }}>
+                    <td style={{ padding: '10px 12px', fontWeight: 600 }}>{w.user_name}</td>
+                    <td style={{ padding: '10px 12px', fontFamily: 'monospace', fontSize: 12 }}>{w.user_phone}</td>
+                    <td style={{ padding: '10px 12px', fontWeight: 700, color: 'var(--primary)' }}>
+                      {Number(w.xaf_amount).toLocaleString()}
+                    </td>
+                    <td style={{ padding: '10px 12px', fontFamily: 'monospace', fontSize: 12 }}>
+                      {Number(w.tc_amount).toFixed(4)}
+                    </td>
+                    <td style={{ padding: '10px 12px' }}>
+                      <span style={{ fontSize: 11, padding: '2px 8px', borderRadius: 20, background: 'var(--bg-hover)', fontWeight: 600 }}>
+                        {(w.payment_method || 'unknown').replace(/_/g, ' ')}
+                      </span>
+                    </td>
+                    <td style={{ padding: '10px 12px', fontSize: 12, color: 'var(--text-muted)' }}>
+                      {formatDateTime(w.created_at)}
+                    </td>
+                    <td style={{ padding: '10px 12px' }}>
+                      <div style={{ display: 'flex', gap: 6 }}>
+                        <button
+                          onClick={() => handleWithdrawal(w.id, 'completed')}
+                          disabled={processing === w.id}
+                          style={{
+                            padding: '5px 12px', borderRadius: 8, border: 'none', cursor: 'pointer',
+                            background: 'var(--success)', color: '#fff', fontWeight: 600, fontSize: 12,
+                            opacity: processing === w.id ? 0.6 : 1,
+                          }}
+                        >
+                          {processing === w.id ? '...' : '✓ Done'}
+                        </button>
+                        <button
+                          onClick={() => handleWithdrawal(w.id, 'failed')}
+                          disabled={processing === w.id}
+                          style={{
+                            padding: '5px 12px', borderRadius: 8, border: '1.5px solid var(--danger)',
+                            cursor: 'pointer', background: 'transparent', color: 'var(--danger)',
+                            fontWeight: 600, fontSize: 12, opacity: processing === w.id ? 0.6 : 1,
+                          }}
+                        >
+                          ✗ Fail
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
     </div>
   );
 }
@@ -333,24 +454,7 @@ export default function Admin() {
 
           {/* ── FINANCIALS (superadmin only) ── */}
           {tab === 'Financials' && financials && (
-            <div>
-              <p style={{ fontSize: 14, color: 'var(--text-sub)', marginBottom: 20 }}>Platform financial overview — superadmin only</p>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 16, marginBottom: 24 }}>
-                {[
-                  { icon: '💰', label: 'Total TC in Wallets', value: `${Number(financials.wallet?.total_tc || 0).toFixed(4)} TC`, sub: `${financials.wallet?.users_with_balance || 0} users` },
-                  { icon: '💸', label: 'Penalty Fees to Platform', value: `${Number(financials.penalties?.total_platform_fees || 0).toLocaleString()} XAF`, sub: `${financials.penalties?.distributions || 0} distributions` },
-                  { icon: '⬇️', label: 'Pending Withdrawals', value: `${Number(financials.pending_withdrawals?.pending_xaf || 0).toLocaleString()} XAF`, sub: `${financials.pending_withdrawals?.pending_count || 0} requests` },
-                  { icon: '⬆️', label: 'Total Top-Ups', value: `${Number(financials.top_ups?.total_topup_xaf || 0).toLocaleString()} XAF`, sub: `${financials.top_ups?.total_topups || 0} transactions` },
-                ].map(c => (
-                  <div key={c.label} style={{ background: 'var(--bg-card)', borderRadius: 14, padding: 20, boxShadow: 'var(--shadow)' }}>
-                    <div style={{ fontSize: 28, marginBottom: 8 }}>{c.icon}</div>
-                    <div style={{ fontSize: 22, fontWeight: 700, color: 'var(--primary)', marginBottom: 4 }}>{c.value}</div>
-                    <div style={{ fontSize: 13, color: 'var(--text-muted)', marginBottom: 4 }}>{c.label}</div>
-                    <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{c.sub}</div>
-                  </div>
-                ))}
-              </div>
-            </div>
+            <FinancialsTab financials={financials} onMsg={setMsg} onRefresh={loadAll} />
           )}
 
           {/* ── LOCATIONS ── */}

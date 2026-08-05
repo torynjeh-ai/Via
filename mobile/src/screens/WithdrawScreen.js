@@ -4,10 +4,10 @@ import { withdraw } from '../api/wallet';
 import { colors, spacing, fontSize } from '../theme';
 
 const METHODS = [
-  { value: 'mtn_momo', label: '📱 MTN MoMo' },
-  { value: 'orange_money', label: '🟠 Orange Money' },
-  { value: 'bank_transfer', label: '🏦 Bank Transfer' },
-  { value: 'card', label: '💳 Card' },
+  { value: 'mtn_momo',     label: '📱 MTN MoMo',     available: true },
+  { value: 'orange_money', label: '🟠 Orange Money',  available: true },
+  { value: 'bank_transfer',label: '🏦 Bank Transfer', available: false },
+  { value: 'card',         label: '💳 Card',          available: false },
 ];
 
 export default function WithdrawScreen({ navigation }) {
@@ -24,14 +24,17 @@ export default function WithdrawScreen({ navigation }) {
   const buildDest = () => {
     const d = { method };
     if (needsPhone) d.phone = phone;
-    else if (method === 'bank_transfer') d.account_details = accountDetails;
-    else if (method === 'card') d.card_details = accountDetails;
     return d;
   };
 
   const handleSubmit = async () => {
     const amount = Number(tcAmount);
     if (!amount || amount < 0.01) return Alert.alert('Error', 'Minimum withdrawal is 0.01 TC');
+    const selectedMethod = METHODS.find(m => m.value === method);
+    if (!selectedMethod?.available) {
+      Alert.alert('Not available', 'This withdrawal method is not available at the moment.');
+      return;
+    }
     setLoading(true);
     try {
       await withdraw({ tc_amount: amount, destination: buildDest() });
@@ -50,7 +53,7 @@ export default function WithdrawScreen({ navigation }) {
   return (
     <ScrollView style={styles.container} keyboardShouldPersistTaps="handled">
       <Text style={styles.title}>Withdraw TC</Text>
-      <Text style={styles.hint}>Min 0.01 TC · Max 200 TC · 1 TC = 10,000 XAF</Text>
+      <Text style={styles.hint}>Min 0.01 TC · Max 200 TC</Text>
 
       <Text style={styles.label}>Amount (TC)</Text>
       <TextInput style={styles.input} value={tcAmount} onChangeText={setTcAmount} keyboardType="decimal-pad" placeholder="e.g. 1.0000" />
@@ -59,8 +62,19 @@ export default function WithdrawScreen({ navigation }) {
       <Text style={styles.label}>Destination</Text>
       <View style={styles.methodGrid}>
         {METHODS.map(m => (
-          <TouchableOpacity key={m.value} style={[styles.methodBtn, method === m.value && styles.methodActive]} onPress={() => setMethod(m.value)}>
-            <Text style={[styles.methodText, method === m.value && styles.methodTextActive]}>{m.label}</Text>
+          <TouchableOpacity
+            key={m.value}
+            style={[styles.methodBtn, method === m.value && m.available && styles.methodActive, !m.available && styles.methodDisabled]}
+            onPress={() => {
+              if (!m.available) {
+                Alert.alert('Not available', 'This withdrawal method is not available at the moment.');
+                return;
+              }
+              setMethod(m.value);
+            }}
+          >
+            <Text style={[styles.methodText, method === m.value && m.available && styles.methodTextActive]}>{m.label}</Text>
+            {!m.available && <Text style={styles.notAvailable}>Not available</Text>}
           </TouchableOpacity>
         ))}
       </View>
@@ -95,8 +109,10 @@ const styles = StyleSheet.create({
   methodGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   methodBtn: { paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderWidth: 1.5, borderColor: colors.border, borderRadius: 10, backgroundColor: colors.white },
   methodActive: { backgroundColor: colors.primary, borderColor: colors.primary },
+  methodDisabled: { opacity: 0.5 },
   methodText: { fontSize: fontSize.sm, color: colors.text },
   methodTextActive: { color: colors.white, fontWeight: '600' },
+  notAvailable: { fontSize: 10, color: '#9ca3af', marginTop: 2 },
   btn: { marginTop: spacing.xl, backgroundColor: colors.primary, padding: 14, borderRadius: 12, alignItems: 'center' },
   btnDisabled: { opacity: 0.6 },
   btnText: { fontSize: fontSize.lg, fontWeight: '700', color: colors.white },

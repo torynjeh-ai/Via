@@ -28,10 +28,10 @@ export default function Dashboard() {
   useEffect(() => {
     getMyGroups().then(r => setGroups(r.data)).catch(() => {}).finally(() => setLoading(false));
     getWallet().then(r => setWallet(r.data)).catch(() => {});
-    if (user?.is_verified) {
+    if (user?.profile_complete) {
       getSavingsGoals().then(r => setGoals(r.data || [])).catch(() => {});
     }
-  }, [user?.is_verified]);
+  }, [user?.profile_complete]);
 
   const active  = groups.filter(g => g.status === 'active').length;
   const forming = groups.filter(g => g.status === 'forming').length;

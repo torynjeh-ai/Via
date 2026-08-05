@@ -7,6 +7,7 @@ export const joinGroup = (id, data) => api.post(`/groups/${id}/join`, data);
 export const leaveGroup = (id) => api.delete(`/groups/${id}/leave`);
 export const startGroup = (id) => api.post(`/groups/${id}/start`);
 export const startNextCircle = (id, data) => api.post(`/groups/${id}/start-next-circle`, data);
+export const endCircle = (id, data) => api.post(`/groups/${id}/end-circle`, data);
 export const reconfirmMembership = (id) => api.post(`/groups/${id}/reconfirm`);
 export const forfeitMembership = (id) => api.post(`/groups/${id}/forfeit`);
 export const approveMember = (gId, uId) => api.patch(`/groups/${gId}/members/${uId}/approve`);

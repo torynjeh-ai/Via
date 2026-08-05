@@ -25,6 +25,7 @@ import TransactionHistoryScreen from '../screens/TransactionHistoryScreen';
 import NotificationsScreen from '../screens/NotificationsScreen';
 import ProfileScreen from '../screens/ProfileScreen';
 import ReceiptsScreen from '../screens/ReceiptsScreen';
+import SavingsScreen from '../screens/SavingsScreen';
 
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
@@ -33,8 +34,17 @@ function MainTabs() {
   return (
     <Tab.Navigator screenOptions={({ route }) => ({
       tabBarIcon: ({ color, size }) => {
-        const icons = { Home: 'home', Groups: 'people', Notifications: 'notifications', Receipts: 'receipt', Wallet: 'wallet', Profile: 'person' };
-        return <Ionicons name={icons[route.name]} size={size} color={color} />;
+        const icons = {
+          Home: 'home',
+          Groups: 'people',
+          Savings: 'cash-outline',
+          Wallet: 'wallet',
+          Notifications: 'notifications',
+          Profile: 'person',
+        };
+        // fall back to 'save' if icon name not found
+        const iconName = icons[route.name] || 'save';
+        return <Ionicons name={iconName} size={size} color={color} />;
       },
       tabBarActiveTintColor: colors.primary,
       tabBarInactiveTintColor: colors.subtext,
@@ -42,9 +52,9 @@ function MainTabs() {
     })}>
       <Tab.Screen name="Home" component={DashboardScreen} />
       <Tab.Screen name="Groups" component={GroupsScreen} />
+      <Tab.Screen name="Savings" component={SavingsScreen} />
       <Tab.Screen name="Wallet" component={WalletScreen} />
       <Tab.Screen name="Notifications" component={NotificationsScreen} />
-      <Tab.Screen name="Receipts" component={ReceiptsScreen} />
       <Tab.Screen name="Profile" component={ProfileScreen} />
     </Tab.Navigator>
   );
@@ -77,7 +87,7 @@ function AppStack() {
       <Stack.Screen name="Contribute" component={ContributeScreen} options={{ title: 'Contribute' }} />
       <Stack.Screen name="Payouts" component={PayoutsScreen} options={{ title: 'Payout Queue' }} />
       <Stack.Screen name="Receipt" component={ReceiptScreen} options={{ title: 'Receipt' }} />
-      <Stack.Screen name="TopUp" component={TopUpScreen} options={{ title: 'Top Up Wallet' }} />
+      <Stack.Screen name="TopUp" component={TopUpScreen} options={{ title: 'Deposit to Wallet' }} />
       <Stack.Screen name="Withdraw" component={WithdrawScreen} options={{ title: 'Withdraw TC' }} />
       <Stack.Screen name="Transfer" component={TransferScreen} options={{ title: 'Send TC' }} />
       <Stack.Screen name="TransactionHistory" component={TransactionHistoryScreen} options={{ title: 'Transaction History' }} />

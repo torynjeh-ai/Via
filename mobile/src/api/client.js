@@ -1,7 +1,7 @@
 import axios from 'axios';
 import * as SecureStore from 'expo-secure-store';
 
-const API_URL = 'http://192.168.1.124:3000';
+const API_URL = 'https://via-backend.up.railway.app';
 
 const api = axios.create({ baseURL: API_URL, timeout: 10000 });
 

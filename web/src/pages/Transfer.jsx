@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { getTransferPreview, transfer } from '../api/wallet';
+import { getTransferPreview, transfer, getWallet } from '../api/wallet';
 import TransferConfirm from '../components/TransferConfirm';
 import styles from './Transfer.module.css';
 
@@ -54,7 +54,10 @@ export default function Transfer() {
         recipient_identifier: recipient.trim(),
         tc_amount: Number(tcAmount),
       });
-      setSuccess(res.data);
+      // Fetch updated balance since the transfer response doesn't include it
+      let newBalance = null;
+      try { const w = await getWallet(); newBalance = w.data?.tc_balance; } catch {}
+      setSuccess({ ...res.data, new_balance: newBalance });
       setShowConfirm(false);
       setRecipient('');
       setTcAmount('');
@@ -88,7 +91,7 @@ export default function Transfer() {
             <strong>Transfer successful!</strong>
             <p>
               Sent <strong>{Number(success.tc_amount).toFixed(4)} TC</strong> to {success.recipient_name || 'recipient'}.
-              New balance: <strong>{Number(success.new_balance).toFixed(4)} TC</strong>
+              {success.new_balance != null && <> New balance: <strong>{Number(success.new_balance).toFixed(4)} TC</strong></>}
             </p>
           </div>
         </div>

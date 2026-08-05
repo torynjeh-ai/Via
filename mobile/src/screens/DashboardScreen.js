@@ -54,7 +54,6 @@ export default function DashboardScreen({ navigation }) {
         <View>
           <Text style={styles.tcLabel}>TC Balance</Text>
           <Text style={styles.tcValue}>{Number(wallet?.tc_balance ?? user?.tc_balance ?? 0).toFixed(2)} TC</Text>
-          <Text style={styles.tcXaf}>≈ {((wallet?.tc_balance ?? user?.tc_balance ?? 0) * 10000).toLocaleString(undefined, { maximumFractionDigits: 0 })} XAF</Text>
         </View>
         <Ionicons name="chevron-forward" size={20} color={colors.white} />
       </TouchableOpacity>
@@ -109,7 +108,6 @@ const styles = StyleSheet.create({
   tcCard: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: colors.primary, borderRadius: 12, padding: spacing.md, marginBottom: spacing.md, opacity: 0.9 },
   tcLabel: { fontSize: fontSize.sm, color: 'rgba(255,255,255,0.8)', marginBottom: 2 },
   tcValue: { fontSize: fontSize.xl, fontWeight: '700', color: colors.white },
-  tcXaf: { fontSize: fontSize.sm, color: 'rgba(255,255,255,0.7)' },
   balanceLabel: { fontSize: fontSize.md, color: 'rgba(255,255,255,0.8)' },
   balanceValue: { fontSize: 40, fontWeight: '700', color: colors.white },
   sectionTitle: { fontSize: fontSize.lg, fontWeight: '600', color: colors.text },

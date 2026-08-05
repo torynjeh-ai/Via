@@ -3,15 +3,47 @@
     "name": "Via",
     "slug": "via",
     "version": "1.0.0",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
     "orientation": "portrait",
-    "scheme": "njangipay",
+    "scheme": "via",
     "userInterfaceStyle": "light",
+    "icon": "./assets/icon.png",
     "splash": {
+      "image": "./assets/splash.png",
       "resizeMode": "contain",
       "backgroundColor": "#6C63FF"
     },
-    "ios": { "supportsTablet": true, "bundleIdentifier": "com.njangipay.app" },
-    "android": { "adaptiveIcon": { "backgroundColor": "#6C63FF" }, "package": "com.njangipay.app" },
-    "plugins": ["expo-secure-store"]
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.viaapp.savings",
+      "buildNumber": "1"
+    },
+    "android": {
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#6C63FF"
+      },
+      "package": "com.viaapp.savings",
+      "versionCode": 1,
+      "permissions": [
+        "android.permission.CAMERA",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.INTERNET",
+        "android.permission.ACCESS_NETWORK_STATE"
+      ]
+    },
+    "plugins": [
+      "expo-secure-store",
+      "expo-camera",
+      "expo-image-picker"
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "your-eas-project-id"
+      }
+    }
   }
 }

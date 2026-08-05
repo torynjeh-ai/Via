@@ -1,6 +1,6 @@
 const { Router } = require('express');
 const { authenticate, requireAdmin, requireSuperAdmin } = require('../middleware/auth');
-const { getUsers, getStats, updateUser, getUserLocations, getGroups, getFinancials } = require('../controllers/adminController');
+const { getUsers, getStats, updateUser, getUserLocations, getGroups, getFinancials, markWithdrawalProcessed } = require('../controllers/adminController');
 
 const router = Router();
 
@@ -14,5 +14,6 @@ router.get('/locations', getUserLocations);
 router.get('/groups',    requireSuperAdmin, getGroups);
 router.get('/financials', requireSuperAdmin, getFinancials);
 router.patch('/users/:id', requireSuperAdmin, updateUser); // role/active changes
+router.patch('/withdrawals/:id', requireSuperAdmin, markWithdrawalProcessed); // process/fail pending withdrawals
 
 module.exports = router;

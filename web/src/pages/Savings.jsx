@@ -14,20 +14,12 @@ const PAYMENT_METHODS = [
   { value: 'tc_wallet',    label: '💎 TC Wallet' },
   { value: 'mtn_momo',     label: '📱 MTN Mobile Money' },
   { value: 'orange_money', label: '🟠 Orange Money' },
-  { value: 'bank_transfer',label: '🏦 Bank Transfer' },
-  { value: 'card',         label: '💳 Card' },
-  { value: 'apple_pay',    label: '🍎 Apple Pay' },
-  { value: 'paypal',       label: '🅿️ PayPal' },
 ];
 
 const WITHDRAWAL_METHODS = [
   { value: 'tc_wallet',    label: '💎 TC Wallet (instant)' },
   { value: 'mtn_momo',     label: '📱 MTN Mobile Money' },
   { value: 'orange_money', label: '🟠 Orange Money' },
-  { value: 'bank_transfer',label: '🏦 Bank Transfer' },
-  { value: 'card',         label: '💳 Card' },
-  { value: 'apple_pay',    label: '🍎 Apple Pay' },
-  { value: 'paypal',       label: '🅿️ PayPal' },
 ];
 // ── Goal Detail Modal ──────────────────────────────────────────────────────
 function GoalDetailModal({ goalId, onClose, onDeposit, onWithdraw, onDelete }) {

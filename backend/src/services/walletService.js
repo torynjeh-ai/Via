@@ -335,6 +335,8 @@ const withdraw = async ({ userId, tcAmount, destination }) => {
       };
     }
   }
+
+  const client = await pool.connect();
   try {
     await client.query('BEGIN');
 

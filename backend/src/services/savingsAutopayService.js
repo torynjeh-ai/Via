@@ -93,7 +93,7 @@ const runSavingsAutopay = async () => {
       if (isComplete) {
         await query(
           `UPDATE savings_goals SET saved_amount = $1, status = 'completed',
-           completed_at = NOW(), bonus_earned = 0, updated_at = NOW() WHERE id = $3`,
+           completed_at = NOW(), bonus_earned = 0, updated_at = NOW() WHERE id = $2`,
           [newSaved, goal.id]
         );
 

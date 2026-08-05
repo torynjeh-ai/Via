@@ -120,7 +120,7 @@ const updateGoal = [
 // POST /savings/:id/deposit — add money to a goal (stays in sub-wallet)
 const deposit = [
   body('amount_xaf').isFloat({ min: 1 }).withMessage('Amount must be greater than 0'),
-  body('payment_method').isIn(['tc_wallet', 'mtn_momo', 'orange_money', 'bank_transfer', 'card', 'apple_pay', 'paypal']),
+  body('payment_method').isIn(['tc_wallet', 'mtn_momo', 'orange_money']),
   validate,
   async (req, res, next) => {
     try {
@@ -186,12 +186,11 @@ const deposit = [
       const isComplete = newSaved >= Number(goal.target_amount);
 
       let bonusEarned = 0;
-      if (isComplete) {
-        await query(
+      if (isComplete) {        await query(
           `UPDATE savings_goals SET
              saved_amount = $1, status = 'completed', completed_at = NOW(),
              bonus_earned = 0, updated_at = NOW()
-           WHERE id = $3`,
+           WHERE id = $2`,
           [newSaved, goal.id]
         );
 
@@ -227,7 +226,7 @@ const deposit = [
       res.json({
         success: true,
         message: isComplete
-          ? `🎉 Goal completed! You can now withdraw your ${(newSaved + bonusEarned).toLocaleString()} XAF${bonusEarned > 0 ? ` (includes ${bonusEarned.toLocaleString()} XAF bonus)` : ''}.`
+          ? `🎉 Goal completed! You can now withdraw your ${newSaved.toLocaleString()} XAF.`
           : `Deposit successful! ${(remaining - amount_xaf).toLocaleString()} XAF remaining.`,
         data: {
           deposit_id:   depositId,
@@ -236,7 +235,6 @@ const deposit = [
           remaining:    Math.max(0, Number(goal.target_amount) - newSaved),
           percent:      Math.round((newSaved / Number(goal.target_amount)) * 100),
           is_complete:  isComplete,
-          bonus_earned: bonusEarned,
         },
       });
     } catch (error) { next(error); }
@@ -261,12 +259,20 @@ const withdraw = async (req, res, next) => {
     const fee      = Math.round(savedXaf * EARLY_WITHDRAWAL_FEE); // 2% stays with platform
     const netXaf   = savedXaf - fee;
 
-    // Process external disbursement — savings are real money, not TC
-    if (withdrawal_method !== 'tc_wallet') {
-      // Queue as pending withdrawal — will be processed manually until Fapshi disbursement is ready
-      // No external call needed here; admin processes it
+    // For TC wallet: credit net amount back to the user's TC wallet
+    if (withdrawal_method === 'tc_wallet') {
+      const tcAmount = netXaf / TC_TO_XAF;
+      const walletResult = await walletService.creditPayout({
+        userId:   req.user.id,
+        groupId:  null,
+        payoutId: null,
+        xafAmount: netXaf,
+      });
+      if (!walletResult.success) {
+        return res.status(400).json({ success: false, message: 'Failed to credit wallet. Please try again.' });
+      }
     }
-    // tc_wallet: in dev/mock mode processPayment is mocked — just record the withdrawal
+    // For external methods (mtn_momo, orange_money): queue as pending — admin processes disbursement
 
     await query(
       `UPDATE savings_goals SET

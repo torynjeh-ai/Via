@@ -30,7 +30,7 @@ export default function VerifyOtpScreen({ route, navigation }) {
       <Text style={styles.title}>Verify Phone</Text>
       <Text style={styles.subtitle}>Enter the 6-digit code sent to {phone}</Text>
 
-      {fallbackCode ? (
+      {fallbackCode && __DEV__ ? (
         <View style={styles.devBanner}>
           <Text style={styles.devLabel}>⚠️ SMS unavailable — your code is:</Text>
           <Text style={styles.devCode}>{fallbackCode}</Text>

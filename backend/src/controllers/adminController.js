@@ -1,4 +1,5 @@
 const { query } = require('../config/database');
+const { sendNotificationToUser } = require('../services/notificationService');
 
 // GET /admin/users — all users with location, verification, wallet info
 const getUsers = async (req, res, next) => {
@@ -131,7 +132,7 @@ const getGroups = async (req, res, next) => {
 // GET /admin/financials — superadmin only: platform financial summary
 const getFinancials = async (req, res, next) => {
   try {
-    const [walletRes, penaltyRes, withdrawalRes, topupRes] = await Promise.all([
+    const [walletRes, penaltyRes, withdrawalRes, topupRes, pendingListRes] = await Promise.all([
       query(`SELECT SUM(tc_balance) as total_tc, COUNT(*) as users_with_balance
              FROM users WHERE tc_balance > 0`),
       query(`SELECT SUM(platform_fee) as total_platform_fees, COUNT(*) as distributions
@@ -140,6 +141,13 @@ const getFinancials = async (req, res, next) => {
              FROM wallet_transactions WHERE type = 'withdrawal' AND status = 'pending'`),
       query(`SELECT COUNT(*) as total_topups, SUM(xaf_amount) as total_topup_xaf
              FROM wallet_transactions WHERE type = 'top_up' AND status = 'completed'`),
+      query(`SELECT wt.id, wt.tc_amount, wt.xaf_amount, wt.payment_method, wt.created_at,
+               u.name as user_name, u.phone as user_phone
+             FROM wallet_transactions wt
+             JOIN users u ON wt.user_id = u.id
+             WHERE wt.type = 'withdrawal' AND wt.status = 'pending'
+             ORDER BY wt.created_at ASC
+             LIMIT 50`),
     ]);
     res.json({
       success: true,
@@ -148,9 +156,46 @@ const getFinancials = async (req, res, next) => {
         penalties: penaltyRes.rows[0],
         pending_withdrawals: withdrawalRes.rows[0],
         top_ups: topupRes.rows[0],
+        pending_withdrawal_list: pendingListRes.rows,
       },
     });
   } catch (error) { next(error); }
 };
 
-module.exports = { getUsers, getStats, updateUser, getUserLocations, getGroups, getFinancials };
+module.exports = { getUsers, getStats, updateUser, getUserLocations, getGroups, getFinancials, markWithdrawalProcessed };
+
+// PATCH /admin/withdrawals/:id — superadmin marks a withdrawal as processed or rejected
+async function markWithdrawalProcessed(req, res, next) {
+  try {
+    const { id } = req.params;
+    const { status, note } = req.body; // status: 'completed' | 'failed'
+    if (!['completed', 'failed'].includes(status)) {
+      return res.status(400).json({ success: false, message: "status must be 'completed' or 'failed'" });
+    }
+    const result = await query(
+      `UPDATE wallet_transactions SET status = $1, updated_at = NOW()
+       WHERE id = $2 AND type = 'withdrawal' AND status = 'pending'
+       RETURNING id, status, xaf_amount, tc_amount, user_id`,
+      [status, id]
+    );
+    if (!result.rows[0]) {
+      return res.status(404).json({ success: false, message: 'Withdrawal not found or already processed' });
+    }
+    // If failed — refund the TC back to the user
+    if (status === 'failed') {
+      await query(
+        'UPDATE users SET tc_balance = tc_balance + $1 WHERE id = $2',
+        [result.rows[0].tc_amount, result.rows[0].user_id]
+      );
+    }
+    await sendNotificationToUser({
+      userId: result.rows[0].user_id,
+      title: status === 'completed' ? 'Withdrawal Processed ✅' : 'Withdrawal Failed ❌',
+      message: status === 'completed'
+        ? `Your withdrawal of ${Number(result.rows[0].xaf_amount).toLocaleString()} XAF has been processed and sent.`
+        : `Your withdrawal of ${Number(result.rows[0].xaf_amount).toLocaleString()} XAF could not be processed${note ? ': ' + note : '. Your TC has been refunded.'}.`,
+      type: 'group_update',
+    }).catch(() => {});
+    res.json({ success: true, message: `Withdrawal marked as ${status}` });
+  } catch (error) { next(error); }
+}
