@@ -1,11 +1,14 @@
 import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import * as Sentry from '@sentry/react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { SocketProvider } from './context/SocketContext';
 import Layout from './components/Layout';
 import Login from './pages/Login';
 import Register from './pages/Register';
 import VerifyOtp from './pages/VerifyOtp';
+import ForgotPassword from './pages/ForgotPassword';
+import ResetPassword from './pages/ResetPassword';
 import Dashboard from './pages/Dashboard';
 import Groups from './pages/Groups';
 import GroupDetail from './pages/GroupDetail';
@@ -81,13 +84,25 @@ function AdminRoute({ children }) {
 
 export default function App() {
   return (
+    <Sentry.ErrorBoundary fallback={
+      <div style={{ display:'flex', flexDirection:'column', alignItems:'center', justifyContent:'center', height:'100vh', gap:16, padding:24 }}>
+        <div style={{ fontSize:48 }}>⚠️</div>
+        <h2 style={{ fontSize:20, fontWeight:700 }}>Something went wrong</h2>
+        <p style={{ color:'#6b7280', textAlign:'center' }}>An unexpected error occurred. We've been notified and are looking into it.</p>
+        <button onClick={() => window.location.href = '/'} style={{ padding:'10px 24px', background:'#6C63FF', color:'#fff', border:'none', borderRadius:10, fontWeight:600, cursor:'pointer', fontSize:15 }}>
+          Return to home
+        </button>
+      </div>
+    }>
     <BrowserRouter>
       <AuthProvider>
         <SocketProvider>
           <Routes>
-          <Route path="/login" element={<PublicRoute><Login /></PublicRoute>} />
-          <Route path="/register" element={<PublicRoute><Register /></PublicRoute>} />
-          <Route path="/verify-otp" element={<PublicRoute><VerifyOtp /></PublicRoute>} />
+          <Route path="/login"            element={<PublicRoute><Login /></PublicRoute>} />
+          <Route path="/register"         element={<PublicRoute><Register /></PublicRoute>} />
+          <Route path="/verify-otp"       element={<PublicRoute><VerifyOtp /></PublicRoute>} />
+          <Route path="/forgot-password"  element={<PublicRoute><ForgotPassword /></PublicRoute>} />
+          <Route path="/reset-password"   element={<PublicRoute><ResetPassword /></PublicRoute>} />
           <Route path="/setup-profile" element={<SetupRoute><SetupProfile /></SetupRoute>} />
           <Route path="/join/:token" element={<JoinByInvite />} />
           <Route path="/" element={<RootRoute />} />
@@ -119,5 +134,6 @@ export default function App() {
         </SocketProvider>
       </AuthProvider>
     </BrowserRouter>
+    </Sentry.ErrorBoundary>
   );
 }

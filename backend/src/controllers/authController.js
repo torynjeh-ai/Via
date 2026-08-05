@@ -163,4 +163,75 @@ const login = [
   },
 ];
 
-module.exports = { register, verifyOtp, login };
+module.exports = { register, verifyOtp, login, forgotPassword, resetPassword };
+
+// ── Forgot Password: send OTP to verify phone ownership ──────────────────
+const forgotPassword = [
+  body('phone').trim().notEmpty().withMessage('Phone is required'),
+  validate,
+  async (req, res, next) => {
+    try {
+      const { phone } = req.body;
+      // Check user exists
+      const userRes = await query(
+        'SELECT id, is_active FROM users WHERE phone = $1',
+        [phone]
+      );
+      const user = userRes.rows[0];
+      // Always return the same response to prevent phone enumeration
+      if (!user || !user.is_active) {
+        return res.json({
+          success: true,
+          message: 'If that phone number is registered, you will receive a verification code.',
+        });
+      }
+      const otpResult = await sendOTP(phone);
+      res.json({
+        success: true,
+        message: otpResult.message || 'Verification code sent to your phone.',
+        data: {
+          phone,
+          ...(otpResult.fallback_code && { fallback_code: otpResult.fallback_code }),
+        },
+      });
+    } catch (error) { next(error); }
+  },
+];
+
+// ── Reset Password: verify OTP then update password ───────────────────────
+const resetPassword = [
+  body('phone').trim().notEmpty().withMessage('Phone is required'),
+  body('code').trim().isLength({ min: 6, max: 6 }).withMessage('Valid 6-digit code required'),
+  body('new_password').isLength({ min: 6 }).withMessage('Password must be at least 6 characters'),
+  validate,
+  async (req, res, next) => {
+    try {
+      const { phone, code, new_password } = req.body;
+      // Verify OTP
+      const result = await verifyOTP(phone, code);
+      if (!result.valid) {
+        return res.status(400).json({ success: false, message: result.message });
+      }
+      // Update password
+      const passwordHash = await bcrypt.hash(new_password, 12);
+      const userResult = await query(
+        `UPDATE users SET password_hash = $1, updated_at = NOW()
+         WHERE phone = $2 AND is_active = TRUE
+         RETURNING id, name, phone, role, tc_balance, wallet_code, preferred_currency,
+                   is_verified, profile_complete, profile_picture_url`,
+        [passwordHash, phone]
+      );
+      const user = userResult.rows[0];
+      if (!user) {
+        return res.status(404).json({ success: false, message: 'Account not found.' });
+      }
+      // Log them straight in
+      const token = generateToken(user.id);
+      res.json({
+        success: true,
+        message: 'Password updated successfully.',
+        data: { token, user },
+      });
+    } catch (error) { next(error); }
+  },
+];

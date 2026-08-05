@@ -49,11 +49,7 @@ export default function Login() {
         </form>
         <p className={styles.switch}>{t('noAccount')} <Link to="/register">{t('register')}</Link></p>
         <p className={styles.switch} style={{ marginTop: 8, fontSize: 13 }}>
-          Forgot password?{' '}
-          <span style={{ color: 'var(--primary)', cursor: 'pointer', fontWeight: 600 }}
-            onClick={() => alert('Leave the password field empty and click Sign In — we\'ll send a verification code to your phone number to log you in.')}>
-            Get help signing in
-          </span>
+          Forgot password? <Link to="/forgot-password" style={{ color: 'var(--primary)', fontWeight: 600 }}>Reset it</Link>
         </p>
       </div>
     </div>

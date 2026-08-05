@@ -10,6 +10,7 @@
     "db:migrate": "node -e \"require('dotenv').config(); const {pool} = require('./src/config/database'); require('fs').readFile('schema.sql','utf8',(e,sql)=>pool.query(sql).then(()=>{console.log('Schema applied');pool.end()}).catch(console.error))\""
   },
   "dependencies": {
+    "@sentry/node": "8.55.2",
     "bcryptjs": "^2.4.3",
     "cors": "^2.8.5",
     "dotenv": "^16.0.3",

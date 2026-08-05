@@ -1,0 +1,22 @@
+User-agent: *
+Allow: /
+Allow: /about
+Allow: /privacy
+Allow: /terms
+
+# Keep private pages out of search engines
+Disallow: /wallet
+Disallow: /groups
+Disallow: /savings
+Disallow: /admin
+Disallow: /profile
+Disallow: /settings
+Disallow: /notifications
+Disallow: /receipts
+Disallow: /verify-otp
+Disallow: /setup-profile
+Disallow: /reset-password
+Disallow: /forgot-password
+Disallow: /join/
+
+Sitemap: https://via-savings.up.railway.app/sitemap.xml

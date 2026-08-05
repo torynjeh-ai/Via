@@ -1,3 +1,14 @@
+const Sentry = require('@sentry/node');
+
+// Initialize Sentry before everything else — only activates when DSN is set
+if (process.env.SENTRY_DSN) {
+  Sentry.init({
+    dsn: process.env.SENTRY_DSN,
+    environment: process.env.NODE_ENV || 'production',
+    tracesSampleRate: 0.2, // 20% of requests traced — enough to spot slow queries
+  });
+}
+
 const express = require('express');
 const helmet = require('helmet');
 const cors = require('cors');
@@ -63,6 +74,11 @@ app.use('/wallet', walletRoutes);
 app.get('/health', (req, res) => res.json({ success: true, status: 'ok' }));
 
 app.use((req, res) => res.status(404).json({ success: false, message: 'Route not found' }));
+
+// Sentry error handler must come before the generic one
+if (process.env.SENTRY_DSN) {
+  app.use(Sentry.expressErrorHandler());
+}
 
 app.use((err, req, res, next) => {
   logger.error(err.message, { stack: err.stack });

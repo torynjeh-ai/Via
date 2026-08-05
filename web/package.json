@@ -9,6 +9,7 @@
     "start": "serve dist -p ${PORT:-3000} --single"
   },
   "dependencies": {
+    "@sentry/react": "8.55.2",
     "axios": "^1.7.9",
     "firebase": "^10.12.2",
     "react": "^18.3.1",
