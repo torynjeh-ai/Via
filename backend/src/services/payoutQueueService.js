@@ -90,8 +90,10 @@ const processPayout = async (payoutId) => {
     xafAmount: parseFloat(payout.amount),
   });
 
-  // Notify the recipient
+  // Notify the recipient (push + email)
   const { sendNotificationToUser } = require('./notificationService');
+  const { sendPayoutReceived } = require('./emailService');
+
   await sendNotificationToUser({
     userId: payout.user_id,
     title: 'Payout Received!',
@@ -99,6 +101,11 @@ const processPayout = async (payoutId) => {
     type: 'group_update',
     groupId: payout.group_id,
   });
+
+  // Send email if user has one on file
+  const userRes = await query('SELECT name, email FROM users WHERE id = $1', [payout.user_id]);
+  const { name, email } = userRes.rows[0] || {};
+  sendPayoutReceived({ email, name, xafAmount: payout.amount, groupName: payout.group_name }).catch(() => {});
 
   return payout;
 };

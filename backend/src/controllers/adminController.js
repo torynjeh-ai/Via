@@ -1,5 +1,6 @@
 const { query } = require('../config/database');
 const { sendNotificationToUser } = require('../services/notificationService');
+const { sendWithdrawalProcessed, sendWithdrawalFailed } = require('../services/emailService');
 
 // GET /admin/users — all users with location, verification, wallet info
 const getUsers = async (req, res, next) => {
@@ -175,27 +176,42 @@ async function markWithdrawalProcessed(req, res, next) {
     const result = await query(
       `UPDATE wallet_transactions SET status = $1, updated_at = NOW()
        WHERE id = $2 AND type = 'withdrawal' AND status = 'pending'
-       RETURNING id, status, xaf_amount, tc_amount, user_id`,
+       RETURNING id, status, xaf_amount, tc_amount, user_id, payment_method`,
       [status, id]
     );
     if (!result.rows[0]) {
       return res.status(404).json({ success: false, message: 'Withdrawal not found or already processed' });
     }
+    const { user_id, xaf_amount, tc_amount, payment_method } = result.rows[0];
+
     // If failed — refund the TC back to the user
     if (status === 'failed') {
       await query(
         'UPDATE users SET tc_balance = tc_balance + $1 WHERE id = $2',
-        [result.rows[0].tc_amount, result.rows[0].user_id]
+        [tc_amount, user_id]
       );
     }
+
+    // Fetch user details for email
+    const userRes = await query('SELECT name, email FROM users WHERE id = $1', [user_id]);
+    const { name, email } = userRes.rows[0] || {};
+
+    // Send push notification
     await sendNotificationToUser({
-      userId: result.rows[0].user_id,
+      userId: user_id,
       title: status === 'completed' ? 'Withdrawal Processed ✅' : 'Withdrawal Failed ❌',
       message: status === 'completed'
-        ? `Your withdrawal of ${Number(result.rows[0].xaf_amount).toLocaleString()} XAF has been processed and sent.`
-        : `Your withdrawal of ${Number(result.rows[0].xaf_amount).toLocaleString()} XAF could not be processed${note ? ': ' + note : '. Your TC has been refunded.'}.`,
+        ? `Your withdrawal of ${Number(xaf_amount).toLocaleString()} XAF has been processed and sent.`
+        : `Your withdrawal of ${Number(xaf_amount).toLocaleString()} XAF could not be processed${note ? ': ' + note : '. Your TC has been refunded.'}.`,
       type: 'group_update',
     }).catch(() => {});
+
+    // Send email notification
+    if (status === 'completed') {
+      sendWithdrawalProcessed({ email, name, xafAmount: xaf_amount, method: payment_method }).catch(() => {});
+    } else {
+      sendWithdrawalFailed({ email, name, xafAmount: xaf_amount, reason: note || null }).catch(() => {});
+    }
     res.json({ success: true, message: `Withdrawal marked as ${status}` });
   } catch (error) { next(error); }
 }

@@ -216,6 +216,11 @@ const approveMember = async (req, res, next) => {
     const groupName = groupRes.rows[0]?.name || 'the group';
     await query(`UPDATE members SET status = 'approved' WHERE group_id = $1 AND user_id = $2`, [id, userId]);
     await sendNotificationToUser({ userId, title: 'Membership Approved', message: `Your request to join "${groupName}" has been approved. Welcome to the group!`, type: 'group_update', groupId: id });
+    // Email notification
+    const userRes = await query('SELECT name, email FROM users WHERE id = $1', [userId]);
+    const { name, email } = userRes.rows[0] || {};
+    const { sendGroupApproved } = require('../services/emailService');
+    sendGroupApproved({ email, name, groupName, groupId: id }).catch(() => {});
     res.json({ success: true, message: 'Member approved' });
   } catch (error) { next(error); }
 };

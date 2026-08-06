@@ -17,6 +17,7 @@ export default function Profile() {
   const { user, setUser, signOut } = useAuth();
   const { t } = useLanguage();
   const [name, setName]                   = useState(user?.name || '');
+  const [email, setEmail]                 = useState(user?.email || '');
   const [loading, setLoading]             = useState(false);
   const [pictureLoading, setPictureLoading] = useState(false);
   const [msg, setMsg]                     = useState('');
@@ -35,7 +36,7 @@ export default function Profile() {
   const handleUpdate = async (e) => {
     e.preventDefault(); setLoading(true); setMsg('');
     try {
-      const res = await updateMe({ name });
+      const res = await updateMe({ name, email: email || undefined });
       setUser(res.data);
       setMsg(t('profileUpdated'));
     } catch (err) { setMsg(err.message || t('updateFailed')); }
@@ -136,6 +137,21 @@ export default function Profile() {
           <div className={styles.field}>
             <label>{t('fullName')}</label>
             <input value={name} onChange={e => setName(e.target.value)} required />
+          </div>
+          <div className={styles.field}>
+            <label>
+              Email address
+              <span style={{ fontWeight: 400, color: 'var(--text-muted)', marginLeft: 6, fontSize: 12 }}>
+                (optional — for notifications)
+              </span>
+            </label>
+            <input
+              type="email"
+              value={email}
+              onChange={e => setEmail(e.target.value)}
+              placeholder="you@example.com"
+              autoComplete="email"
+            />
           </div>
           <button type="submit" className={styles.btn} disabled={loading}>
             {loading ? t('saving') : t('saveChanges')}

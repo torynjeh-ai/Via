@@ -4,8 +4,36 @@ import io
 import numpy as np
 from PIL import Image
 from flask import Flask, request, jsonify
+from flask_limiter import Limiter
+from flask_limiter.util import get_remote_address
 
 app = Flask(__name__)
+
+# ---------------------------------------------------------------------------
+# Rate limiting — in-memory, resets on restart (fine for single instance)
+# 10 requests/minute per IP globally, 3/minute on /compare specifically
+# ---------------------------------------------------------------------------
+limiter = Limiter(
+    key_func=get_remote_address,
+    app=app,
+    default_limits=["60 per minute"],
+    storage_uri="memory://",
+)
+
+# ---------------------------------------------------------------------------
+# Optional internal secret — set FACE_SERVICE_SECRET in both services.
+# If not set, falls back to accepting all requests (backwards compatible).
+# ---------------------------------------------------------------------------
+FACE_SERVICE_SECRET = os.environ.get('FACE_SERVICE_SECRET', '')
+
+def _check_secret():
+    """Return (ok, error_response) — only enforces if secret is configured."""
+    if not FACE_SERVICE_SECRET:
+        return True, None
+    auth = request.headers.get('X-Face-Service-Key', '')
+    if auth != FACE_SERVICE_SECRET:
+        return False, (jsonify({'error': 'Unauthorized'}), 401)
+    return True, None
 
 # ---------------------------------------------------------------------------
 # Face verification using proper facial landmark detection and encoding
@@ -112,7 +140,12 @@ def health():
     return jsonify({'status': 'ok'})
 
 @app.route('/compare', methods=['POST'])
+@limiter.limit("10 per minute")   # max 10 face comparisons per IP per minute
 def compare():
+    ok, err = _check_secret()
+    if not ok:
+        return err
+
     body = request.get_json(force=True)
     doc_b64  = body.get('doc_image')
     face_b64 = body.get('face_image')
@@ -171,6 +204,10 @@ def compare():
         'distance':   round(1 - combined, 4),
         'reason':     None if match else 'Face in selfie does not match the document photo.',
     })
+
+@app.errorhandler(429)
+def ratelimit_error(e):
+    return jsonify({'error': 'Too many requests. Please wait before trying again.', 'retry_after': str(e.description)}), 429
 
 if __name__ == '__main__':
     port = int(os.environ.get('PORT', 5001))

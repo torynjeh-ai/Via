@@ -7,7 +7,7 @@ const { recalculateTrustScore } = require('../services/trustScoreService');
 const getMe = async (req, res, next) => {
   try {
     const result = await query(
-      `SELECT id, name, phone, role, tc_balance, wallet_code, preferred_currency, is_verified, profile_complete, doc_type, doc_number, profile_picture_url, created_at FROM users WHERE id = $1`,
+      `SELECT id, name, phone, email, role, tc_balance, wallet_code, preferred_currency, is_verified, profile_complete, doc_type, doc_number, profile_picture_url, created_at FROM users WHERE id = $1`,
       [req.user.id]
     );
     res.json({ success: true, data: result.rows[0] });
@@ -16,31 +16,32 @@ const getMe = async (req, res, next) => {
 
 const updateMe = [
   body('name').optional().trim().notEmpty(),
+  body('email').optional().isEmail().withMessage('Valid email address required').normalizeEmail(),
   body('fcm_token').optional().trim(),
   body('profile_picture').optional().isBase64().withMessage('Profile picture must be valid base64'),
   validate,
   async (req, res, next) => {
     try {
-      const { name, fcm_token, profile_picture } = req.body;
-      
+      const { name, email, fcm_token, profile_picture } = req.body;
+
       // Prepare profile picture data
       let profilePictureUrl = null;
       if (profile_picture) {
-        // Add data URL prefix if not present
-        profilePictureUrl = profile_picture.startsWith('data:') 
-          ? profile_picture 
+        profilePictureUrl = profile_picture.startsWith('data:')
+          ? profile_picture
           : `data:image/jpeg;base64,${profile_picture}`;
       }
-      
+
       const result = await query(
-        `UPDATE users SET 
-         name = COALESCE($1, name), 
-         fcm_token = COALESCE($2, fcm_token),
-         profile_picture_url = COALESCE($3, profile_picture_url),
-         updated_at = NOW()
-         WHERE id = $4 
-         RETURNING id, name, phone, role, tc_balance, profile_picture_url`,
-        [name, fcm_token, profilePictureUrl, req.user.id]
+        `UPDATE users SET
+         name                = COALESCE($1, name),
+         email               = COALESCE($2, email),
+         fcm_token           = COALESCE($3, fcm_token),
+         profile_picture_url = COALESCE($4, profile_picture_url),
+         updated_at          = NOW()
+         WHERE id = $5
+         RETURNING id, name, phone, email, role, tc_balance, profile_picture_url`,
+        [name ?? null, email ?? null, fcm_token ?? null, profilePictureUrl, req.user.id]
       );
       res.json({ success: true, data: result.rows[0] });
     } catch (error) { next(error); }
