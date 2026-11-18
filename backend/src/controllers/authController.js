@@ -163,8 +163,6 @@ const login = [
   },
 ];
 
-module.exports = { register, verifyOtp, login, forgotPassword, resetPassword };
-
 // ── Forgot Password: send OTP to verify phone ownership ──────────────────
 const forgotPassword = [
   body('phone').trim().notEmpty().withMessage('Phone is required'),
@@ -235,3 +233,5 @@ const resetPassword = [
     } catch (error) { next(error); }
   },
 ];
+
+module.exports = { register, verifyOtp, login, forgotPassword, resetPassword };

@@ -23,19 +23,8 @@ const compareFaces = async (documentImageBase64, selfieBase64) => {
     method: 'POST',
     headers,
     body: JSON.stringify({ doc_image: documentImageBase64, face_image: selfieBase64 }),
-    signal: AbortSignal.timeout(120000), // 120s — inference is slow on first run
+    signal: AbortSignal.timeout(120000),
   });
-
-  if (!response.ok) {
-    const err = await response.json().catch(() => ({}));
-    logger.error(`[FaceMatch] Service returned ${response.status}: ${JSON.stringify(err)}`);
-    throw new Error(err.error || `Face service returned ${response.status}`);
-  }
-
-  const result = await response.json();
-  logger.info(`[FaceMatch] match=${result.match} confidence=${result.confidence}%`);
-  return { match: result.match, confidence: result.confidence, reason: result.reason || null };
-};
 
   if (!response.ok) {
     const err = await response.json().catch(() => ({}));
