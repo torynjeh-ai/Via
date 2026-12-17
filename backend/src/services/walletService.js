@@ -362,12 +362,36 @@ const withdraw = async ({ userId, tcAmount, destination }) => {
       [tcAmount, userId]
     );
 
-    // Insert pending withdrawal — no disbursement yet (manual processing)
+    // Try MeSomb disbursement first; fall back to manual queue if not configured or fails
+    let disbursementStatus = 'pending';
+    let disbursementNote   = 'Will be processed within 24 hours.';
+
+    if (destination.phone && (destination.method === 'mtn_momo' || destination.method === 'orange_money')) {
+      try {
+        const { disburse, normalizeStatus } = require('./paymentService');
+        const disbResult = await disburse({
+          amount:     xafAmount,
+          phone:      destination.phone,
+          service:    destination.method,
+          externalId: `withdraw-${userId}-${Date.now()}`,
+        });
+        if (disbResult.success && normalizeStatus(disbResult.status) === 'SUCCESSFUL') {
+          disbursementStatus = 'completed';
+          disbursementNote   = `${xafAmount.toLocaleString()} XAF sent to ${destination.phone}.`;
+        }
+      } catch (disbErr) {
+        // Log and fall back to manual queue — TC already deducted
+        const logger = require('../utils/logger');
+        logger.warn(`[Withdraw] MeSomb disbursement failed, queued for manual: ${disbErr.message}`);
+      }
+    }
+
+    // Insert withdrawal transaction
     await client.query(
       `INSERT INTO wallet_transactions 
        (user_id, type, tc_amount, xaf_amount, payment_method, status)
        VALUES ($1, $2, $3, $4, $5, $6)`,
-      [userId, 'withdrawal', tcAmount, xafAmount, destination.method, 'pending']
+      [userId, 'withdrawal', tcAmount, xafAmount, destination.method, disbursementStatus]
     );
 
     await client.query('COMMIT');
@@ -376,11 +400,14 @@ const withdraw = async ({ userId, tcAmount, destination }) => {
 
     return {
       success: true,
-      message: 'Withdrawal request submitted. It will be processed within 24 hours.',
+      message: disbursementStatus === 'completed'
+        ? `${xafAmount.toLocaleString()} XAF sent to ${destination.phone}.`
+        : 'Withdrawal request submitted. It will be processed within 24 hours.',
       data: {
         tc_amount:   tcAmount,
         xaf_amount:  xafAmount,
         new_balance: parseFloat(newBalanceResult.rows[0].tc_balance),
+        status:      disbursementStatus,
       },
     };
   } catch (err) {

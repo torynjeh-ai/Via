@@ -1,7 +1,7 @@
 const { body, query: queryValidator, validationResult } = require('express-validator');
 const { validate } = require('../middleware/validate');
 const walletService = require('../services/walletService');
-const { initiatePayLink, getPaymentStatus: fapshiGetStatus } = require('../services/paymentService');
+const { collect, getTransactionStatus, disburse, normalizeStatus } = require('../services/paymentService');
 const { recalculateTrustScore } = require('../services/trustScoreService');
 const { pool } = require('../config/database');
 const logger = require('../utils/logger');
@@ -25,8 +25,8 @@ const getWallet = async (req, res, next) => {
 
 /**
  * POST /wallet/topup
- * Initiates a Fapshi Direct Pay request and returns transId immediately.
- * Frontend polls GET /wallet/payment-status/:transId to confirm.
+ * Sends an STK push to the user's MoMo phone via MeSomb.
+ * User approves on their phone. Frontend polls GET /wallet/payment-status/:transId.
  */
 const topUp = [
   body('xaf_amount')
@@ -35,42 +35,67 @@ const topUp = [
   body('payment_method')
     .isIn(VALID_PAYMENT_METHODS)
     .withMessage(`payment_method must be one of: ${VALID_PAYMENT_METHODS.join(', ')}`),
+  body('phone')
+    .notEmpty()
+    .withMessage('phone number is required for MoMo payment'),
   validate,
   async (req, res, next) => {
     try {
-      const { xaf_amount, payment_method } = req.body;
+      const { xaf_amount, payment_method, phone } = req.body;
+      const externalId = `topup-${req.user.id}-${Date.now()}`;
 
-      // Initiate Fapshi payment link — returns link + transId immediately
-      const { transId, link } = await initiatePayLink({
-        amount:      xaf_amount,
-        externalId:  `topup-${req.user.id}-${Date.now()}`,
-        message:     'Via wallet top-up',
-        userId:      req.user.id,
-        redirectUrl: `${process.env.FRONTEND_URL || 'https://via-savings.up.railway.app'}/wallet`,
+      // Send STK push via MeSomb
+      const result = await collect({
+        amount:     xaf_amount,
+        phone,
+        service:    payment_method,
+        externalId,
+        message:    'Via wallet deposit',
       });
 
-      // Check for existing pending transaction with this transId to avoid duplicates
+      // Save pending transaction
       const existing = await pool.query(
         `SELECT id FROM wallet_transactions WHERE external_tx_id = $1`,
-        [transId]
+        [externalId]
       );
       if (!existing.rows[0]) {
         await pool.query(
           `INSERT INTO wallet_transactions
            (user_id, type, tc_amount, xaf_amount, payment_method, external_tx_id, status)
            VALUES ($1, 'top_up', $2, $3, $4, $5, 'pending')`,
-          [req.user.id, xaf_amount / TC_TO_XAF, xaf_amount, payment_method, transId]
+          [req.user.id, xaf_amount / TC_TO_XAF, xaf_amount, payment_method, externalId]
         );
       }
 
+      // If MeSomb returned immediate SUCCESS (some accounts), credit now
+      if (result.success && normalizeStatus(result.status) === 'SUCCESSFUL') {
+        await _creditTopup({ transId: externalId, userId: req.user.id, xafAmount: xaf_amount });
+        const bal = await pool.query('SELECT tc_balance FROM users WHERE id = $1', [req.user.id]);
+        return res.json({
+          success: true,
+          message: 'Deposit successful!',
+          data: {
+            transId:     externalId,
+            status:      'SUCCESSFUL',
+            tc_amount:   xaf_amount / TC_TO_XAF,
+            new_balance: parseFloat(bal.rows[0].tc_balance),
+          },
+        });
+      }
+
+      // Pending — user needs to approve on phone
       res.json({
         success: true,
-        message: 'Payment link generated. Complete payment to top up your wallet.',
-        data: { transId, link, xaf_amount, tc_amount: xaf_amount / TC_TO_XAF },
+        message: 'Please approve the payment prompt on your phone.',
+        data: {
+          transId:    result.transId || externalId,
+          status:     'PENDING',
+          xaf_amount,
+          tc_amount:  xaf_amount / TC_TO_XAF,
+        },
       });
     } catch (error) {
       logger.error(`[TopUp] Error: ${error.message}`);
-      // Return the actual error message so frontend can display it
       return res.status(400).json({ success: false, message: error.message || 'Payment initiation failed' });
     }
   },
@@ -78,7 +103,7 @@ const topUp = [
 
 /**
  * GET /wallet/payment-status/:transId
- * Polls Fapshi for payment status and credits wallet if SUCCESSFUL.
+ * Polls MeSomb for payment status and credits wallet if SUCCESSFUL.
  */
 const getPaymentStatus = async (req, res, next) => {
   try {
@@ -96,63 +121,32 @@ const getPaymentStatus = async (req, res, next) => {
 
     // Already completed
     if (tx.status === 'completed') {
-      return res.json({
-        success: true,
-        data: { status: 'SUCCESSFUL', tc_amount: parseFloat(tx.tc_amount), xaf_amount: parseFloat(tx.xaf_amount) },
-      });
-    }
-
-    // Check with Fapshi
-    const fapshiStatus = await fapshiGetStatus(transId);
-    const { status } = fapshiStatus;
-
-    if (status === 'SUCCESSFUL' && tx.status !== 'completed') {
-      // Credit wallet — use SELECT FOR UPDATE to prevent race condition double-credit
-      const client = await pool.connect();
-      try {
-        await client.query('BEGIN');
-
-        // Lock the transaction row to prevent concurrent credits
-        const lockRes = await client.query(
-          `SELECT id, status FROM wallet_transactions WHERE external_tx_id = $1 FOR UPDATE`,
-          [transId]
-        );
-        // Re-check status after acquiring lock
-        if (lockRes.rows[0]?.status === 'completed') {
-          await client.query('ROLLBACK');
-          const balanceResult = await pool.query('SELECT tc_balance FROM users WHERE id = $1', [req.user.id]);
-          return res.json({
-            success: true,
-            data: { status: 'SUCCESSFUL', tc_amount: parseFloat(tx.tc_amount), xaf_amount: parseFloat(tx.xaf_amount), new_balance: parseFloat(balanceResult.rows[0].tc_balance) },
-          });
-        }
-
-        await client.query(
-          'UPDATE users SET tc_balance = tc_balance + $1 WHERE id = $2',
-          [tx.tc_amount, req.user.id]
-        );
-        await client.query(
-          `UPDATE wallet_transactions SET status = 'completed' WHERE external_tx_id = $1`,
-          [transId]
-        );
-        await client.query('COMMIT');
-      } catch (err) {
-        await client.query('ROLLBACK');
-        throw err;
-      } finally {
-        client.release();
-      }
-
-      recalculateTrustScore(req.user.id).catch(() => {});
-
-      const balanceResult = await pool.query('SELECT tc_balance FROM users WHERE id = $1', [req.user.id]);
+      const bal = await pool.query('SELECT tc_balance FROM users WHERE id = $1', [req.user.id]);
       return res.json({
         success: true,
         data: {
           status:      'SUCCESSFUL',
           tc_amount:   parseFloat(tx.tc_amount),
           xaf_amount:  parseFloat(tx.xaf_amount),
-          new_balance: parseFloat(balanceResult.rows[0].tc_balance),
+          new_balance: parseFloat(bal.rows[0].tc_balance),
+        },
+      });
+    }
+
+    // Poll MeSomb for status
+    const mesombTx = await getTransactionStatus(transId).catch(() => null);
+    const rawStatus = mesombTx?.status || 'PENDING';
+    const status = normalizeStatus(rawStatus);
+
+    if (status === 'SUCCESSFUL' && tx.status !== 'completed') {
+      const newBalance = await _creditTopup({ transId, userId: req.user.id, xafAmount: parseFloat(tx.xaf_amount) });
+      return res.json({
+        success: true,
+        data: {
+          status:      'SUCCESSFUL',
+          tc_amount:   parseFloat(tx.tc_amount),
+          xaf_amount:  parseFloat(tx.xaf_amount),
+          new_balance: newBalance,
         },
       });
     }
@@ -168,6 +162,44 @@ const getPaymentStatus = async (req, res, next) => {
   } catch (error) {
     next(error);
   }
+};
+
+/**
+ * Internal helper: credit TC wallet for a completed topup.
+ * Uses SELECT FOR UPDATE to prevent double-credit race conditions.
+ * @returns {number} new_balance
+ */
+const _creditTopup = async ({ transId, userId, xafAmount }) => {
+  const tcAmount = xafAmount / TC_TO_XAF;
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const lockRes = await client.query(
+      `SELECT id, status FROM wallet_transactions WHERE external_tx_id = $1 FOR UPDATE`,
+      [transId]
+    );
+    if (lockRes.rows[0]?.status === 'completed') {
+      await client.query('ROLLBACK');
+    } else {
+      await client.query(
+        'UPDATE users SET tc_balance = tc_balance + $1 WHERE id = $2',
+        [tcAmount, userId]
+      );
+      await client.query(
+        `UPDATE wallet_transactions SET status = 'completed' WHERE external_tx_id = $1`,
+        [transId]
+      );
+      await client.query('COMMIT');
+      recalculateTrustScore(userId).catch(() => {});
+    }
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
+  const bal = await pool.query('SELECT tc_balance FROM users WHERE id = $1', [userId]);
+  return parseFloat(bal.rows[0].tc_balance);
 };
 
 /**

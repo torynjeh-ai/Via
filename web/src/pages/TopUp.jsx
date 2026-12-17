@@ -1,32 +1,33 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { topUp, getPaymentStatus } from '../api/wallet';
+import { useAuth } from '../context/AuthContext';
+import PhoneInput from '../components/PhoneInput';
 import styles from './TopUp.module.css';
 
 const PAYMENT_METHODS = [
   { value: 'mtn_momo',     label: '📱 MTN Mobile Money', available: true },
   { value: 'orange_money', label: '🟠 Orange Money',      available: true },
-  { value: 'card',         label: '💳 Card',            available: false },
+  { value: 'card',         label: '💳 Card',              available: false },
 ];
 
 export default function TopUp() {
-  const [xafAmount, setXafAmount]         = useState('');
-  const [paymentMethod, setPaymentMethod] = useState('mtn_momo');
-  const [loading, setLoading]             = useState(false);
-  const [success, setSuccess]             = useState(null);
-  const [error, setError]                 = useState('');
-  const [paymentLink, setPaymentLink]     = useState(null); // Fapshi link
-  const [storedLink, setStoredLink]       = useState(null); // keep link for reopen
+  const { user } = useAuth();
+  const [xafAmount, setXafAmount]           = useState('');
+  const [paymentMethod, setPaymentMethod]   = useState('mtn_momo');
+  const [phone, setPhone]                   = useState(user?.phone || '');
+  const [loading, setLoading]               = useState(false);
+  const [success, setSuccess]               = useState(null);
+  const [error, setError]                   = useState('');
   const [pendingTransId, setPendingTransId] = useState(null);
   const [pollStatus, setPollStatus]         = useState('');
   const pollRef = useRef(null);
 
-  // Poll for payment confirmation
+  // Poll MeSomb for payment confirmation
   useEffect(() => {
     if (!pendingTransId) return;
-
     let attempts = 0;
-    const MAX = 36; // 3 minutes
+    const MAX = 36; // 3 minutes at 5s intervals
 
     pollRef.current = setInterval(async () => {
       attempts++;
@@ -37,7 +38,6 @@ export default function TopUp() {
         if (status === 'SUCCESSFUL') {
           clearInterval(pollRef.current);
           setPendingTransId(null);
-          setPaymentLink(null);
           setPollStatus('');
           setSuccess({ tc_amount, xaf_amount, new_balance });
           setXafAmount('');
@@ -45,21 +45,19 @@ export default function TopUp() {
         } else if (status === 'FAILED' || status === 'EXPIRED') {
           clearInterval(pollRef.current);
           setPendingTransId(null);
-          setPaymentLink(null);
           setPollStatus('');
-          setError(status === 'FAILED' ? 'Payment was declined. Please try again.' : 'Payment link expired. Please try again.');
+          setError(status === 'FAILED' ? 'Payment was declined. Please try again.' : 'Payment timed out. Please try again.');
           setLoading(false);
         } else {
-          setPollStatus(status === 'PENDING' ? 'Payment in progress…' : 'Waiting for payment…');
+          setPollStatus('Waiting for your approval…');
         }
-      } catch { /* ignore */ }
+      } catch { /* ignore poll errors */ }
 
       if (attempts >= MAX) {
         clearInterval(pollRef.current);
         setPendingTransId(null);
-        setPaymentLink(null);
         setPollStatus('');
-        setError('Payment timed out. If you completed payment, your wallet will be credited shortly.');
+        setError('No response from your phone. If you approved the payment, your wallet will be credited shortly.');
         setLoading(false);
       }
     }, 5000);
@@ -75,27 +73,30 @@ export default function TopUp() {
     e.preventDefault();
     setError('');
     setSuccess(null);
-
     const amount = Number(xafAmount);
     if (!amount || amount < 100) { setError('Minimum deposit amount is 100 XAF'); return; }
+    if (!phone) { setError('Please enter your MoMo phone number'); return; }
 
     setLoading(true);
     try {
-      const res = await topUp({ xaf_amount: amount, payment_method: paymentMethod });
-      const { transId, link } = res.data;
-      setPaymentLink(link);
-      setStoredLink(link);
+      const res = await topUp({ xaf_amount: amount, payment_method: paymentMethod, phone });
+      const { transId, status, tc_amount, new_balance } = res.data;
+
+      // Immediate success (some MeSomb accounts)
+      if (status === 'SUCCESSFUL') {
+        setSuccess({ tc_amount, xaf_amount: amount, new_balance });
+        setXafAmount('');
+        setLoading(false);
+        return;
+      }
+
+      // Pending — poll for confirmation
       setPendingTransId(transId);
-      setPollStatus('Waiting for payment…');
+      setPollStatus('Waiting for your approval…');
     } catch (err) {
-      setError(err.message || 'Failed to generate payment link. Please try again.');
+      setError(err.message || 'Failed to initiate payment. Please try again.');
       setLoading(false);
     }
-  };
-
-  const handleClosePayment = () => {
-    setPaymentLink(null);
-    // Keep polling — user may have paid before closing
   };
 
   return (
@@ -118,79 +119,59 @@ export default function TopUp() {
 
       {error && <div className={styles.errorBanner}><span>⚠️</span><p>{error}</p></div>}
 
-      {/* Polling status bar */}
-      {pendingTransId && !paymentLink && (
+      {/* Pending approval banner */}
+      {pendingTransId && (
         <div className={styles.pendingBanner}>
           <div className={styles.spinner} />
           <div>
-            <strong>{pollStatus || 'Waiting for payment…'}</strong>
-            <p>This page updates automatically once payment is confirmed.</p>
-            {pendingTransId && (
-              <button type="button" className={styles.reopenBtn}
-                onClick={() => setPaymentLink(storedLink)}>
-                Reopen payment page
-              </button>
-            )}
+            <strong>Check your phone</strong>
+            <p>A payment prompt has been sent to <strong>{phone}</strong>. Open your MoMo app and approve the payment.</p>
+            <p style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 6 }}>This page updates automatically once confirmed.</p>
           </div>
         </div>
       )}
 
-      <form className={styles.form} onSubmit={handleSubmit}>
-        <div className={styles.field}>
-          <label className={styles.label} htmlFor="xafAmount">Amount (XAF)</label>
-          <input id="xafAmount" type="number" className={styles.input}
-            value={xafAmount} onChange={e => setXafAmount(e.target.value)}
-            placeholder="e.g. 10000" min="100" step="100" required disabled={loading} />
-          {tcPreview && <p className={styles.preview}>≈ {tcPreview} TC will be credited</p>}
-        </div>
+      {!success && (
+        <form className={styles.form} onSubmit={handleSubmit}>
+          <div className={styles.field}>
+            <label className={styles.label} htmlFor="xafAmount">Amount (XAF)</label>
+            <input id="xafAmount" type="number" className={styles.input}
+              value={xafAmount} onChange={e => setXafAmount(e.target.value)}
+              placeholder="e.g. 10000" min="100" step="100" required disabled={loading} />
+            {tcPreview && <p className={styles.preview}>≈ {tcPreview} TC will be credited</p>}
+          </div>
 
           <div className={styles.field}>
-          <label className={styles.label}>Payment Method</label>
-          <div className={styles.methodGrid}>
-            {PAYMENT_METHODS.map(m => (
-              <button key={m.value} type="button"
-                className={`${styles.methodBtn} ${paymentMethod === m.value ? styles.methodActive : ''} ${!m.available ? styles.methodDisabled : ''}`}
-                onClick={() => {
-                  if (!m.available) return;
-                  setPaymentMethod(m.value);
-                }}
-                disabled={loading}
-                title={!m.available ? 'Card payments are not available at the moment' : undefined}
-              >
-                {m.label}
-                {!m.available && <span style={{ display: 'block', fontSize: 10, color: '#9ca3af', marginTop: 2 }}>Not available</span>}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <button type="submit" className={styles.submitBtn} disabled={loading || !!pendingTransId}>
-          {loading ? (pollStatus || 'Opening payment…') : `Deposit ${xafAmount ? `${Number(xafAmount).toLocaleString()} XAF` : ''}`}
-        </button>
-      </form>
-
-      {/* Fapshi payment iframe modal */}
-      {paymentLink && (
-        <div className={styles.paymentOverlay}>
-          <div className={styles.paymentModal}>
-            <div className={styles.paymentHeader}>
-              <span>Complete Payment</span>
-              <button className={styles.closeBtn} onClick={handleClosePayment}>✕</button>
+            <label className={styles.label}>Payment Method</label>
+            <div className={styles.methodGrid}>
+              {PAYMENT_METHODS.map(m => (
+                <button key={m.value} type="button"
+                  className={`${styles.methodBtn} ${paymentMethod === m.value ? styles.methodActive : ''} ${!m.available ? styles.methodDisabled : ''}`}
+                  onClick={() => { if (!m.available) return; setPaymentMethod(m.value); }}
+                  disabled={loading}
+                  title={!m.available ? 'Card payments are not available at the moment' : undefined}
+                >
+                  {m.label}
+                  {!m.available && <span style={{ display: 'block', fontSize: 10, color: '#9ca3af', marginTop: 2 }}>Not available</span>}
+                </button>
+              ))}
             </div>
-            {pendingTransId && (
-              <div className={styles.paymentStatus}>
-                <div className={styles.spinnerSm} />
-                <span>{pollStatus || 'Waiting for payment…'}</span>
-              </div>
-            )}
-            <iframe
-              src={paymentLink}
-              title="Fapshi Payment"
-              className={styles.paymentFrame}
-              allow="payment"
-            />
           </div>
-        </div>
+
+          <div className={styles.field}>
+            <label className={styles.label}>MoMo Phone Number</label>
+            <p className={styles.hint}>The payment prompt will be sent to this number.</p>
+            <PhoneInput value={phone} onChange={setPhone} required />
+          </div>
+
+          <button type="submit" className={styles.submitBtn} disabled={loading || !!pendingTransId}>
+            {pendingTransId
+              ? (pollStatus || 'Waiting for approval…')
+              : loading
+                ? 'Sending prompt…'
+                : `Deposit${xafAmount ? ` ${Number(xafAmount).toLocaleString()} XAF` : ''}`}
+          </button>
+        </form>
       )}
     </div>
   );

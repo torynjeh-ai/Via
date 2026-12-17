@@ -1,7 +1,7 @@
 const { body } = require('express-validator');
 const { query, pool } = require('../config/database');
 const { validate } = require('../middleware/validate');
-const { initiatePayLink, getPaymentStatus: fapshiGetStatus } = require('../services/paymentService');
+const { collect, getTransactionStatus, normalizeStatus } = require('../services/paymentService');
 const { sendNotificationToUser } = require('../services/notificationService');
 const { processPayout, checkAndAutoCompleteCircle } = require('../services/payoutQueueService');
 const { isLateContribution, calculatePenalty, distributePenaltyPool } = require('../services/contributionReminderService');
@@ -180,25 +180,47 @@ const contribute = [
         });
       }
 
-      // ── Mobile money branch — initiate Fapshi Pay Link ───────────────────
-      const { transId, link } = await initiatePayLink({
-        amount:      totalDue,
-        externalId:  contribId.replace(/-/g, '').substring(0, 100),
-        message:     late
-          ? `Via contribution + late penalty - ${group.name}`
+      // ── Mobile money branch — MeSomb STK push ────────────────────────────
+      // User must supply their MoMo phone number
+      const phone = req.body.phone || req.user.phone;
+      if (!phone) {
+        return res.status(400).json({ success: false, message: 'Phone number required for MoMo payment' });
+      }
+
+      const externalId = `contrib-${contribId.replace(/-/g, '').substring(0, 20)}-${Date.now()}`;
+
+      const result = await collect({
+        amount:     totalDue,
+        phone,
+        service:    payment_method,
+        externalId,
+        message:    late
+          ? `Via contribution + penalty - ${group.name}`
           : `Via contribution - ${group.name}`,
-        userId:      req.user.id,
-        redirectUrl: `${process.env.FRONTEND_URL || 'https://via-savings.up.railway.app'}/groups/${groupId}`,
       });
 
-      // Return link + transId so frontend can open payment page and poll
+      // If immediately successful
+      if (result.success && normalizeStatus(result.status) === 'SUCCESSFUL') {
+        await query(
+          `UPDATE contributions SET status = 'completed', paid_at = NOW() WHERE id = $1`,
+          [contribId]
+        );
+        await checkAndAutoDisburse(groupId, cycleNumber);
+        recalculateTrustScore(req.user.id).catch(() => {});
+        return res.json({
+          success: true,
+          message: 'Contribution successful',
+          data: { contributionId: contribId, payment_method, is_late: late, penalty_amount: penaltyAmount, total_paid: totalDue },
+        });
+      }
+
+      // Pending — user approves on phone, frontend polls confirmContribution
       return res.json({
         success: true,
-        message: 'Complete payment to confirm your contribution.',
+        message: 'Please approve the payment prompt on your phone.',
         data: {
           contributionId: contribId,
-          transId,
-          link,
+          transId:        result.transId || externalId,
           payment_method,
           is_late:        late,
           penalty_amount: penaltyAmount,
@@ -270,8 +292,7 @@ module.exports = { contribute, getContributions, getContributionInfo, confirmCon
 
 /**
  * POST /groups/:id/contribute/confirm
- * Called by frontend after user approves Fapshi payment on their phone.
- * Checks Fapshi status and marks contribution as completed.
+ * Called by frontend while polling — checks MeSomb status and marks contribution completed.
  */
 async function confirmContribution(req, res, next) {
   try {
@@ -282,7 +303,6 @@ async function confirmContribution(req, res, next) {
       return res.status(400).json({ success: false, message: 'contributionId and transId are required' });
     }
 
-    // Verify contribution belongs to this user and group
     const contribRes = await query(
       `SELECT * FROM contributions WHERE id = $1 AND group_id = $2 AND user_id = $3`,
       [contributionId, groupId, req.user.id]
@@ -293,9 +313,9 @@ async function confirmContribution(req, res, next) {
       return res.json({ success: true, message: 'Already confirmed', data: { contributionId } });
     }
 
-    // Check Fapshi status
-    const fapshiStatus = await fapshiGetStatus(transId);
-    const { status } = fapshiStatus;
+    // Poll MeSomb for transaction status
+    const mesombTx = await getTransactionStatus(transId).catch(() => null);
+    const status = normalizeStatus(mesombTx?.status || 'PENDING');
 
     if (status === 'SUCCESSFUL') {
       await query(
@@ -310,7 +330,6 @@ async function confirmContribution(req, res, next) {
       const penaltyAmount = Number(contrib.penalty_amount || 0);
       const totalDue = Number(contrib.amount);
 
-      // Notify admin
       const adminRes = await query(`SELECT user_id FROM members WHERE group_id = $1 AND role = 'admin'`, [groupId]);
       if (adminRes.rows[0]) {
         await sendNotificationToUser({
@@ -349,11 +368,10 @@ async function confirmContribution(req, res, next) {
       await query(`UPDATE contributions SET status = 'failed' WHERE id = $1`, [contributionId]);
       return res.status(400).json({
         success: false,
-        message: status === 'FAILED' ? 'Payment was declined' : 'Payment request expired',
+        message: status === 'FAILED' ? 'Payment was declined.' : 'Payment request expired.',
       });
     }
 
-    // Still pending
     return res.json({ success: true, data: { status, contributionId } });
   } catch (error) { next(error); }
 }
