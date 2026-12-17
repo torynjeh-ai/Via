@@ -15,7 +15,7 @@ const getMe = async (req, res, next) => {
 };
 
 const updateMe = [
-  body('name').optional().trim().notEmpty(),
+  body('name').optional().trim().notEmpty().escape(),
   body('email').optional().isEmail().withMessage('Valid email address required').normalizeEmail(),
   body('fcm_token').optional().trim(),
   body('profile_picture').optional().isBase64().withMessage('Profile picture must be valid base64'),

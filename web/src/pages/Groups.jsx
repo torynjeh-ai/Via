@@ -84,7 +84,17 @@ export default function Groups() {
         onChange={e => setSearch(e.target.value)}
       />
 
-      {loading ? <p>{t('loading')}</p> : (
+      {loading ? (
+        <div className={styles.grid}>
+          {[1,2,3,4,5,6].map(i => (
+            <div key={i} className={styles.card} style={{ opacity: 0.5 }}>
+              <div style={{ height: 20, background: 'var(--border)', borderRadius: 6, marginBottom: 10, width: '70%' }} />
+              <div style={{ height: 14, background: 'var(--border)', borderRadius: 6, marginBottom: 8, width: '90%' }} />
+              <div style={{ height: 14, background: 'var(--border)', borderRadius: 6, width: '50%' }} />
+            </div>
+          ))}
+        </div>
+      ) : (
         <div className={styles.grid}>
           {filtered.map(g => {
             const isFundraiser = g.group_type === 'flexible';

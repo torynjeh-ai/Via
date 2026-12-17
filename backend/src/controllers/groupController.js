@@ -12,7 +12,8 @@ const crypto = require('crypto');
 const generateInviteToken = () => crypto.randomBytes(16).toString('hex');
 
 const createGroup = [
-  body('name').trim().notEmpty().withMessage('Group name is required'),
+  body('name').trim().notEmpty().withMessage('Group name is required').escape(),
+  body('description').optional().trim().escape(),
   body('contribution_amount').isFloat({ min: 1 }).withMessage('Valid contribution amount required'),
   body('cycle').isIn(['weekly', 'biweekly', 'monthly']).withMessage('Cycle must be weekly, biweekly, or monthly'),
   body('max_members').optional().isInt({ min: 2, max: 50 }),
@@ -20,8 +21,8 @@ const createGroup = [
   body('late_penalty_type').optional().isIn(['fixed', 'percent']),
   body('late_penalty_value').optional().isFloat({ min: 0 }),
   body('visibility').optional().isIn(['public', 'private', 'region']),
-  body('visibility_country').optional().trim(),
-  body('visibility_city').optional().trim(),
+  body('visibility_country').optional().trim().escape(),
+  body('visibility_city').optional().trim().escape(),
   validate,
   async (req, res, next) => {
     try {

@@ -59,19 +59,22 @@ export default function Withdraw() {
         <p className={styles.subtitle}>Convert your TC balance to fiat</p>
       </div>
 
-      {/* Info banner — disbursements coming soon */}
-      <div style={{ background:'#fef9c3', border:'1.5px solid #fcd34d', borderRadius:10, padding:'12px 16px', marginBottom:20, fontSize:13, color:'#92400e' }}>
-        ℹ️ Withdrawals are currently processed manually within 24 hours. You will be contacted once your withdrawal is approved.
+      {/* Info banner — auto-disbursement via MeSomb when configured */}
+      <div style={{ background:'#f0fdf4', border:'1.5px solid #86efac', borderRadius:10, padding:'12px 16px', marginBottom:20, fontSize:13, color:'#166534' }}>
+        ℹ️ Withdrawals to MTN MoMo or Orange Money are processed automatically. Bank transfer withdrawals are processed manually within 24 hours.
       </div>
 
       {success && (
         <div className={styles.successBanner}>
           <span>✅</span>
           <div>
-            <strong>Withdrawal request submitted!</strong>
+            <strong>{success.status === 'completed' ? 'Withdrawal sent!' : 'Withdrawal request submitted!'}</strong>
             <p>
               <strong>{Number(success.tc_amount).toFixed(4)} TC</strong> deducted.
-              New balance: <strong>{Number(success.new_balance).toFixed(4)} TC</strong>
+              {success.status === 'completed'
+                ? <> Funds sent to your MoMo account.</>
+                : <> New balance: <strong>{Number(success.new_balance).toFixed(4)} TC</strong>. Processed within 24 hours.</>
+              }
             </p>
           </div>
         </div>
